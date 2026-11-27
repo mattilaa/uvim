@@ -183,15 +183,16 @@ uint64_t EditorFileTypeController::detectFileTypeMask(
     bool isMarkup = isReadmeMarkup;
     if(!isMarkup && !ext.empty())
     {
-        bool knownMarkupSuffix = constants::matches_file_patterns(
-            ext,
-            constants::markup_text_suffixes);
+        const bool markdown =
+            constants::matches_file_patterns(ext, constants::markdown_suffixes);
+        bool knownMarkupSuffix =
+            markdown || constants::matches_file_patterns(
+                            ext,
+                            constants::markup_text_suffixes);
         if(knownMarkupSuffix)
         {
             if(text_utils::iequals_ascii(ext, ".rd") ||
-               text_utils::iequals_ascii(ext, ".rdoc") ||
-               text_utils::iequals_ascii(ext, ".md") ||
-               text_utils::iequals_ascii(ext, ".markdown"))
+               text_utils::iequals_ascii(ext, ".rdoc") || markdown)
             {
                 isMarkup = true;
             }

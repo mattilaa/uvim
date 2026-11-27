@@ -58,6 +58,154 @@ inline bool is_two_char_op(char a, char b) noexcept
 
 namespace
 {
+#ifdef UVIM_ENABLE_TERMINAL_COLORS
+std::vector<Token> markdownDisplayTokens(
+    const Editor& editor,
+    std::string_view line,
+    bool inFence,
+    char fenceChar,
+    int visibleStart,
+    std::vector<std::string_view>& glyphs)
+{
+    constexpr std::string_view whitespace = " \t";
+    size_t pos = line.find_first_not_of(whitespace);
+    if(pos == line.npos)
+        return {};
+
+    std::vector<Token> tokens;
+    auto style = [&](TokenType type, size_t start, size_t end)
+    {
+        tokens.push_back(
+            {type, static_cast<int>(start), static_cast<int>(end - start)});
+    };
+    // Every replacement occupies one cell, just like the ASCII source byte.
+    auto glyph = [&](size_t at, std::string_view display)
+    {
+        if(at >= static_cast<size_t>(visibleStart) &&
+           at - visibleStart < glyphs.size())
+            glyphs[at - visibleStart] = display;
+    };
+    auto boundary = [&](size_t end)
+    { return end == line.size() || whitespace.find(line[end]) != line.npos; };
+
+    const auto content = line.substr(pos);
+    const bool fence = content.starts_with("```") || content.starts_with("~~~");
+    if(inFence || fence)
+    {
+        style(
+            fence && (!inFence || content.front() == fenceChar)
+                ? editor.markupFenceToken
+                : editor.markupCodeToken,
+            pos,
+            line.size());
+        return tokens;
+    }
+
+    while(pos < line.size() && line[pos] == '>')
+    {
+        style(editor.markupBlockquoteToken, pos, pos + 1);
+        glyph(pos, "│");
+        pos = line.find_first_not_of(whitespace, pos + 1);
+    }
+    if(pos >= line.size())
+        return tokens;
+
+    const char marker = line[pos];
+    const auto rest = line.substr(pos);
+    if(marker == '#')
+    {
+        const size_t count = std::min(rest.find_first_not_of('#'), rest.size());
+        if(count <= 6 && boundary(pos + count))
+        {
+            style(editor.markupHeadingToken, pos, line.size());
+            return tokens;
+        }
+    }
+    if((marker == '-' || marker == '*' || marker == '_') &&
+       std::count(rest.begin(), rest.end(), marker) >= 3 &&
+       std::all_of(
+           rest.begin(),
+           rest.end(),
+           [&](char c)
+           { return c == marker || whitespace.find(c) != line.npos; }))
+    {
+        style(editor.markupFenceToken, pos, line.size());
+        for(size_t i = pos; i < line.size(); ++i)
+            if(line[i] == marker)
+                glyph(i, "─");
+        return tokens;
+    }
+
+    size_t end = pos;
+    while(end < line.size() && end - pos < 9 && text_utils::is_digit(line[end]))
+        ++end;
+    const bool ordered = end > pos && end < line.size() &&
+                         (line[end] == '.' || line[end] == ')') &&
+                         boundary(end + 1);
+    const bool unordered =
+        (marker == '-' || marker == '+' || marker == '*') && boundary(pos + 1);
+    if(ordered || unordered)
+    {
+        end = ordered ? end + 1 : pos + 1;
+        style(editor.markupHeadingToken, pos, end);
+        if(unordered)
+            glyph(pos, "•");
+        pos = line.find_first_not_of(whitespace, end);
+        if(pos == line.npos)
+            return tokens;
+        const auto task = line.substr(pos, 3);
+        if((task == "[ ]" || task == "[x]" || task == "[X]") &&
+           boundary(pos + 3))
+        {
+            style(editor.markupHeadingToken, pos, pos + 3);
+            glyph(pos + 1, task == "[ ]" ? "·" : "✓");
+            pos += 3;
+        }
+    }
+
+    for(; pos < line.size(); ++pos)
+    {
+        if(line[pos] == '\\')
+        {
+            ++pos;
+            continue;
+        }
+        const char ch = line[pos];
+        if(ch != '`' && ch != '*' && ch != '_')
+            continue;
+        if(ch == '_' && pos > 0 && text_utils::is_alnum(line[pos - 1]))
+            continue;
+        end = pos + 1;
+        while(end < line.size() && line[end] == ch)
+            ++end;
+        const size_t width = end - pos;
+        if(end == line.size() || (ch != '`' && (width > 2 || boundary(end))))
+        {
+            pos = end - 1;
+            continue;
+        }
+        const auto delimiter = line.substr(pos, width);
+        for(size_t close = line.find(delimiter, end); close != line.npos;
+            close = line.find(delimiter, close + width))
+        {
+            if(line[close - 1] == ch ||
+               (close + width < line.size() && line[close + width] == ch) ||
+               (ch != '`' && (line[close - 1] == '\\' ||
+                              text_utils::is_space(line[close - 1]))))
+                continue;
+            const auto type = ch == '`'    ? editor.markupCodeToken
+                              : width == 2 ? editor.markupBoldToken
+                                           : editor.markupItalicToken;
+            style(type, pos, close + width);
+            end = close + width;
+            break;
+        }
+        pos = end - 1;
+    }
+    return tokens;
+}
+#endif
+
 std::string ascii_lower(std::string_view value)
 {
     std::string out;
@@ -5246,6 +5394,7 @@ void SyntaxHighlighter::renderLineWithSyntax(
     { return editor->isInVisualBlock(row, col); };
     auto isInSearchMatch = [&](int row, int col)
     { return editor->isInSearchMatch(row, col); };
+    std::vector<std::string_view> markdownGlyphs;
 #ifdef UVIM_ENABLE_TERMINAL_COLORS
     auto* lines = editor->lines;
     auto* buffer = editor->currentBuffer;
@@ -5646,17 +5795,29 @@ void SyntaxHighlighter::renderLineWithSyntax(
         }
     }
 
-    // Now tokenize the current line
-    std::vector<Token> tokens = tokenizeLine(
-        line,
-        blockCommentState,
-        tomlMultilineState,
-        tomlQuote,
-        markupFenceState,
-        markupFenceChar,
-        inCppMethodContext,
-        inCppFunctionContext,
-        inCppParamListContext);
+    const bool renderMarkdown = editor->markdownRender && editor->filename &&
+                                constants::matches_file_patterns(
+                                    *editor->filename,
+                                    constants::markdown_suffixes);
+    if(renderMarkdown && editor->utf8Mode)
+        markdownGlyphs.resize(len);
+    const auto tokens = renderMarkdown ? markdownDisplayTokens(
+                                             *editor,
+                                             line,
+                                             markupFenceState,
+                                             markupFenceChar,
+                                             start,
+                                             markdownGlyphs)
+                                       : tokenizeLine(
+                                             line,
+                                             blockCommentState,
+                                             tomlMultilineState,
+                                             tomlQuote,
+                                             markupFenceState,
+                                             markupFenceChar,
+                                             inCppMethodContext,
+                                             inCppFunctionContext,
+                                             inCppParamListContext);
 
     std::vector<TokenType> charColors(len, TOKEN_NORMAL);
 
@@ -5840,7 +6001,10 @@ void SyntaxHighlighter::renderLineWithSyntax(
             output += getColorCode(currentColor);
         }
 
-        output.append(line, col, charLen);
+        if(!markdownGlyphs.empty() && !markdownGlyphs[x].empty())
+            output += markdownGlyphs[x];
+        else
+            output.append(line, col, charLen);
 
         if(highlighted)
         {

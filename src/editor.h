@@ -751,6 +751,7 @@ public:
     std::unordered_set<std::string> robotCustomKeywordSet;
     std::string pythonFormatter = "ruff";
     std::unordered_set<std::string> robotSettingSet;
+    bool markdownRender = true;
     TokenType markupHeadingToken = TOKEN_KEYWORD;
     TokenType markupBoldToken = TOKEN_KEYWORD;
     TokenType markupItalicToken = TOKEN_TYPE;
