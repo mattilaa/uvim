@@ -1361,6 +1361,7 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
                 "  `Space-m e/w` - Active-LSP error/warning jump list",
                 "  `Space-x`  - File browser",
                 "  `Space Space` - Command palette (`:help palette`)",
+                "  `Space-M`  - Toggle Markdown display (`:set markdownrender`)",
                 "  `Ctrl-w`   - Browse buffers for the active pane",
                 "  `Space-w c` - Close active split pane",
 #ifdef UVIM_ENABLE_MODERN_KEYBINDINGS
@@ -2012,6 +2013,7 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `Space-x` - File browser",
             "  `Space-b d` - Close active buffer",
             "  `Space Space` - Command palette: search and run commands",
+            "  `Space-M` - Toggle Markdown display (`:set markdownrender`)",
             "  `Ctrl-a`  - Grep search",
             "",
             "MARKS & JUMPS:",

@@ -26,6 +26,23 @@ bool Editor::handleSetCommandImpl(std::string_view cmd)
         return false;
 
     std::string opt = std::string(cmd.substr(4));
+    if(opt == "markdownrender?" || opt == "markdownrender" ||
+       opt == "nomarkdownrender" || opt.starts_with("markdownrender="))
+    {
+        if(opt == "markdownrender" || opt == "markdownrender=true")
+            markdownRender = true;
+        else if(opt == "nomarkdownrender" || opt == "markdownrender=false")
+            markdownRender = false;
+        else if(opt != "markdownrender?")
+        {
+            setStatusMessage("markdownrender: expected true/false");
+            return true;
+        }
+        needsFullRedraw = true;
+        setStatusMessage(
+            markdownRender ? "markdownrender=true" : "markdownrender=false");
+        return true;
+    }
     if(opt == "collectionindentwidth?")
     {
         setStatusMessage(

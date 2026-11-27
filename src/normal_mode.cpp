@@ -1422,6 +1422,13 @@ std::optional<ModeState> NormalMode::handleLeaderKey(ModeContext& ctx, int c)
 #endif
     }
 
+    case 'M':
+        ctx.commandBuffer.clear();
+        ctx.repeatCount = 0;
+        ed->handleSetCommand(
+            ed->markdownRender ? "set nomarkdownrender" : "set markdownrender");
+        return std::nullopt;
+
     case keyCode(typed::TypedKey::KEY_M):
     {
         const int nextChar = Terminal::readKeyTimeout(300);

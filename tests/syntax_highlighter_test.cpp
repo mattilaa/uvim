@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "mode_state_machine.h"
 #include "syntax_highlighter.h"
 #include "terminal.h"
 #include "text_utils.h"
@@ -8,6 +9,55 @@
 #include <fstream>
 #include <gtest/gtest.h>
 #include <thread>
+
+#ifdef UVIM_ENABLE_TERMINAL_COLORS
+TEST(SyntaxHighlighterTest, MarkdownRenderingTogglesWithoutChangingSource)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    *editor.filename = "notes.mkd";
+    const std::vector<std::string> source =
+        {"- [x] Done",
+         "  + Next",
+         "> Quote",
+         "---",
+         "```",
+         "- Code",
+         "```",
+         "* After code"};
+    *editor.lines = source;
+    ASSERT_TRUE(editor.isFileType<FileType::MarkupText>());
+    auto render = [&](int row, int start = 0)
+    {
+        const auto& line = (*editor.lines)[row];
+        std::string output;
+        editor.renderLineWithSyntax(
+            output,
+            line,
+            start,
+            static_cast<int>(line.size()) - start,
+            row);
+        return output;
+    };
+    EXPECT_NE(render(0).find("•"), std::string::npos);
+    EXPECT_NE(render(0).find("[✓]"), std::string::npos);
+    EXPECT_NE(render(1, 2).find("•"), std::string::npos);
+    EXPECT_NE(render(2).find("│"), std::string::npos);
+    EXPECT_NE(render(3).find("───"), std::string::npos);
+    EXPECT_EQ(render(5).find("•"), std::string::npos);
+    EXPECT_NE(render(7).find("•"), std::string::npos);
+
+    using namespace editor::statemachine;
+    ModeStateMachine machine(createModeContext(&editor), NormalMode{});
+    machine.dispatch(' ');
+    machine.dispatch('M');
+    EXPECT_EQ(render(0).find("•"), std::string::npos);
+    EXPECT_EQ(editor.statusMessage, "markdownrender=false");
+    ASSERT_TRUE(editor.handleSetCommand("set markdownrender"));
+    EXPECT_NE(render(0).find("•"), std::string::npos);
+    EXPECT_EQ(*editor.lines, source);
+}
+#endif
 
 namespace
 {
