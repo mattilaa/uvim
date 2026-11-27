@@ -3,6 +3,7 @@
 #include "editor_drawing_controller.h"
 #include "file_browser_mode.h"
 #include "mode_state_machine.h"
+#include "syntax_highlighter.h"
 #include "terminal.h"
 #include "text_utils.h"
 #include "widgets/status_bar.h"
@@ -60,49 +61,8 @@ struct VisibleTextRange
     int start = 0;
     int len = 0;
     int width = 0;
+    int indent = 0;
 };
-
-VisibleTextRange visibleTextRange(
-    std::string_view line,
-    int requestedStart,
-    int maxWidth,
-    bool utf8Mode)
-{
-    VisibleTextRange range;
-    range.start = std::clamp(requestedStart, 0, (int)line.size());
-    if(maxWidth <= 0 || range.start >= (int)line.size())
-        return range;
-
-    if(!utf8Mode)
-    {
-        range.len = std::min(maxWidth, (int)line.size() - range.start);
-        range.width = range.len;
-        return range;
-    }
-
-    if(range.start > 0)
-    {
-        const unsigned char byte =
-            static_cast<unsigned char>(line[(std::size_t)range.start]);
-        if((byte & 0xC0) == 0x80)
-            range.start = text_utils::prevUtf8CharStart(line, range.start);
-    }
-
-    int pos = range.start;
-    while(pos < (int)line.size() && range.width < maxWidth)
-    {
-        const int next = text_utils::nextUtf8CharStart(line, pos);
-        const std::string_view ch =
-            line.substr((std::size_t)pos, (std::size_t)(next - pos));
-        const int chWidth = std::max(0, text_utils::utf8DisplayWidth(ch));
-        if(range.width + chWidth > maxWidth)
-            break;
-        range.width += chWidth;
-        pos = next;
-    }
-    range.len = pos - range.start;
-    return range;
-}
 
 int nextVisibleCharStart(std::string_view line, int col, int end, bool utf8Mode)
 {
@@ -126,6 +86,62 @@ int displayColumnFromByteRange(
         return end - start;
     return text_utils::utf8DisplayWidth(
         line.substr((std::size_t)start, (std::size_t)(end - start)));
+}
+
+VisibleTextRange bufferTextStart(
+    const Editor& editor,
+    std::string_view line,
+    int row,
+    int offset,
+    int width)
+{
+    const auto layout =
+        editor.syntaxHighlighter
+            ? editor.syntaxHighlighter->markdownLineLayout(line, row)
+            : SyntaxHighlighter::MarkdownLineLayout{};
+    VisibleTextRange range;
+    range.start = std::clamp(
+        std::max(offset, layout.hiddenPrefix),
+        0,
+        static_cast<int>(line.size()));
+    if(editor.utf8Mode && range.start > 0 &&
+       range.start < static_cast<int>(line.size()) &&
+       (static_cast<unsigned char>(line[range.start]) & 0xc0) == 0x80)
+        range.start = text_utils::prevUtf8CharStart(line, range.start);
+    if(offset == 0)
+        range.indent = std::min(layout.listIndent, std::max(0, width - 1));
+    range.width = range.indent;
+    return range;
+}
+
+VisibleTextRange visibleBufferTextRange(
+    const Editor& editor,
+    std::string_view line,
+    int row,
+    int offset,
+    int width)
+{
+    auto range = bufferTextStart(editor, line, row, offset, width);
+    const int end = static_cast<int>(line.size());
+    if(!editor.utf8Mode)
+    {
+        range.len = std::min(width - range.indent, end - range.start);
+        range.width += range.len;
+        return range;
+    }
+    int pos = range.start;
+    while(pos < end && range.width < width)
+    {
+        const int next = text_utils::nextUtf8CharStart(line, pos);
+        const int charWidth =
+            text_utils::utf8DisplayWidth(line.substr(pos, next - pos));
+        if(range.width + charWidth > width)
+            break;
+        range.width += charWidth;
+        pos = next;
+    }
+    range.len = pos - range.start;
+    return range;
 }
 
 #ifdef UVIM_ENABLE_BROWSER_TOOLS
@@ -248,6 +264,16 @@ std::string renderFileBrowserPaneRow(
 }
 #endif
 } // namespace
+
+int Editor::bufferDisplayColumn(int row, int offset, int byte, int width) const
+{
+    if(!lines || row < 0 || row >= static_cast<int>(lines->size()))
+        return std::max(0, byte - offset);
+    const auto& line = (*lines)[row];
+    const auto visible = bufferTextStart(*this, line, row, offset, width);
+    return visible.indent +
+           displayColumnFromByteRange(line, visible.start, byte, utf8Mode);
+}
 
 std::string Editor::buildTabBarLine(int width)
 {
@@ -654,10 +680,11 @@ void Editor::drawScrollUpdate(int scrollDelta)
 
                 const std::string& line = (*lines)[fileRow];
                 VisibleTextRange visible =
-                    visibleTextRange(line, *offsetX, textCols, utf8Mode);
+                    visibleBufferTextRange(*this, line, fileRow, *offsetX, textCols);
                 int start = visible.start;
                 int len = visible.len;
                 int visibleLen = visible.width;
+                output.append(visible.indent, ' ');
                 bool showCursor =
                     (currentMode == VISUAL || currentMode == VISUAL_LINE ||
                      currentMode == VISUAL_BLOCK);
@@ -763,11 +790,11 @@ void Editor::drawScrollUpdate(int scrollDelta)
 
                 if(showCursor && fileRow == *cursorY)
                 {
-                    int cursorCol = displayColumnFromByteRange(
-                        line,
-                        start,
+                    int cursorCol = bufferDisplayColumn(
+                        fileRow,
+                        *offsetX,
                         *cursorX,
-                        utf8Mode);
+                        textCols);
                     if(*cursorX >= start + len && cursorCol < textCols)
                     {
                         output += theme.reset();
@@ -819,10 +846,11 @@ void Editor::drawScrollUpdate(int scrollDelta)
 
                 const std::string& line = (*lines)[fileRow];
                 VisibleTextRange visible =
-                    visibleTextRange(line, *offsetX, textCols, utf8Mode);
+                    visibleBufferTextRange(*this, line, fileRow, *offsetX, textCols);
                 int start = visible.start;
                 int len = visible.len;
                 int visibleLen = visible.width;
+                output.append(visible.indent, ' ');
                 bool showCursor =
                     (currentMode == VISUAL || currentMode == VISUAL_LINE ||
                      currentMode == VISUAL_BLOCK);
@@ -923,11 +951,11 @@ void Editor::drawScrollUpdate(int scrollDelta)
 
                 if(showCursor && fileRow == *cursorY)
                 {
-                    int cursorCol = displayColumnFromByteRange(
-                        line,
-                        start,
+                    int cursorCol = bufferDisplayColumn(
+                        fileRow,
+                        *offsetX,
                         *cursorX,
-                        utf8Mode);
+                        textCols);
                     if(*cursorX >= start + len && cursorCol < textCols)
                     {
                         output += theme.reset();
@@ -973,21 +1001,8 @@ void Editor::drawScrollUpdate(int scrollDelta)
     else
     {
         cursorRow = (*cursorY - *offsetY) + 1;
-        if(utf8Mode && *cursorY >= 0 && *cursorY < (int)lines->size())
-        {
-            const std::string& line = (*lines)[*cursorY];
-            int start = std::clamp(*offsetX, 0, (int)line.size());
-            int end = std::clamp(*cursorX, 0, (int)line.size());
-            if(end < start)
-                std::swap(start, end);
-            cursorCol = text_utils::utf8DisplayWidth(
-                            std::string_view(line).substr(start, end - start)) +
-                        1 + gutterWidth();
-        }
-        else
-        {
-            cursorCol = (*cursorX - *offsetX) + 1 + gutterWidth();
-        }
+        cursorCol = bufferDisplayColumn(*cursorY, *offsetX, *cursorX, textCols) +
+                    1 + gutterWidth();
     }
     output += Terminal::cursorPos(cursorRow, cursorCol);
     if(!hideCursor)
@@ -1210,10 +1225,11 @@ void Editor::drawFullScreenSingle()
             appendGutter(fileRow);
             const std::string& line = (*lines)[fileRow];
             VisibleTextRange visible =
-                visibleTextRange(line, *offsetX, textCols, utf8Mode);
+                visibleBufferTextRange(*this, line, fileRow, *offsetX, textCols);
             int start = visible.start;
             int len = visible.len;
             int visibleLen = visible.width;
+            output.append(visible.indent, ' ');
 
             if(len > 0)
             {
@@ -1326,7 +1342,7 @@ void Editor::drawFullScreenSingle()
                fileRow == *cursorY)
             {
                 int cursorCol =
-                    displayColumnFromByteRange(line, start, *cursorX, utf8Mode);
+                    bufferDisplayColumn(fileRow, *offsetX, *cursorX, textCols);
                 if(*cursorX >= start + len && cursorCol < textCols)
                 {
                     output += theme.reset();
@@ -1682,10 +1698,11 @@ void Editor::drawSplitFullScreen()
         appendGutter(fileRow);
         const std::string& line = (*lines)[fileRow];
         VisibleTextRange visible =
-            visibleTextRange(line, *offsetX, textCols, utf8Mode);
+            visibleBufferTextRange(*this, line, fileRow, *offsetX, textCols);
         int start = visible.start;
         int len = visible.len;
         int visibleLen = visible.width;
+        row.append(visible.indent, ' ');
 
         if(len > 0)
         {
@@ -1782,7 +1799,7 @@ void Editor::drawSplitFullScreen()
            fileRow == *cursorY)
         {
             int cursorCol =
-                displayColumnFromByteRange(line, start, *cursorX, utf8Mode);
+                bufferDisplayColumn(fileRow, *offsetX, *cursorX, textCols);
             if(*cursorX >= start + len && cursorCol < textCols)
             {
                 row += theme.reset();

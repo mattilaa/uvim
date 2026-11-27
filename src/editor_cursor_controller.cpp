@@ -1,6 +1,7 @@
 #include "editor_cursor_controller.h"
 #include "editor.h"
 #include "key_enums.h"
+#include "syntax_highlighter.h"
 #include "text_utils.h"
 
 #include <algorithm>
@@ -9,6 +10,53 @@
 
 namespace
 {
+void adjustHorizontalViewport(
+    const Editor& editor,
+    int row,
+    int cursor,
+    int cols,
+    int& offset)
+{
+    offset = std::clamp(offset, 0, cursor);
+    const auto& line = (*editor.lines)[row];
+    const auto layout =
+        editor.syntaxHighlighter
+            ? editor.syntaxHighlighter->markdownLineLayout(line, row)
+            : SyntaxHighlighter::MarkdownLineLayout{};
+    if(layout.hiddenPrefix || layout.listIndent)
+    {
+        int column = editor.bufferDisplayColumn(row, offset, cursor, cols);
+        if(column >= cols)
+        {
+            // Advance by whole source characters. Concealment and padding are
+            // accounted for by the same mapping used for drawing the cursor.
+            if(offset == 0)
+                column -= std::min(layout.listIndent, cols - 1);
+            offset = std::max(offset, layout.hiddenPrefix);
+            if(editor.utf8Mode && offset < static_cast<int>(line.size()) &&
+               (static_cast<unsigned char>(line[offset]) & 0xc0) == 0x80)
+                offset = text_utils::prevUtf8CharStart(line, offset);
+            do
+            {
+                const int next = std::min(
+                    cursor,
+                    editor.utf8Mode
+                        ? text_utils::nextUtf8CharStart(line, offset)
+                        : offset + 1);
+                column -= editor.utf8Mode
+                              ? text_utils::utf8DisplayWidth(
+                                    std::string_view(line)
+                                        .substr(offset, next - offset))
+                              : next - offset;
+                offset = next;
+            } while(offset < cursor && column >= cols);
+        }
+    }
+    else if(cursor >= offset + cols)
+    {
+        offset = cursor - cols + 1;
+    }
+}
 
 // ---------- ASCII helpers (constexpr, locale-free) ----------
 constexpr char ascii_tolower(char c) noexcept
@@ -1088,14 +1136,7 @@ void EditorCursorController::adjustViewport()
     oy = std::clamp(oy, 0, maxOffsetY);
 
     // Horizontal (clamp to current cursor; avoids runaway offsets)
-    if(cx < ox)
-        ox = cx;
-    else if(cx >= ox + cols)
-        ox = cx - cols + 1;
-
-    // We don't know the longest visible line here without extra work,
-    // so clamp to [0..cx] to avoid huge offsets when cx is small.
-    ox = std::clamp(ox, 0, std::max(0, cx));
+    adjustHorizontalViewport(editor, cy, cx, cols, ox);
 }
 
 void EditorCursorController::adjustViewportForPane(
@@ -1130,12 +1171,8 @@ void EditorCursorController::adjustViewportForPane(
         pane.offsetY = pane.cursorY - rows + 1;
     pane.offsetY = std::clamp(pane.offsetY, 0, maxOffsetY);
 
-    if(pane.cursorX < pane.offsetX)
-        pane.offsetX = pane.cursorX;
-    else if(pane.cursorX >= pane.offsetX + cols)
-        pane.offsetX = pane.cursorX - cols + 1;
-
-    pane.offsetX = std::clamp(pane.offsetX, 0, std::max(0, pane.cursorX));
+    adjustHorizontalViewport(
+        editor, pane.cursorY, pane.cursorX, cols, pane.offsetX);
 }
 
 void EditorCursorController::centerScreen()

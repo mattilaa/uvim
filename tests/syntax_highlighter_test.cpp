@@ -11,6 +11,59 @@
 #include <thread>
 
 #ifdef UVIM_ENABLE_TERMINAL_COLORS
+TEST(SyntaxHighlighterTest, MarkdownHeadingColorsFollowLevel)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    // Content-detected Markdown should use the same colors as a .md file.
+    *editor.filename = "notes.txt";
+    *editor.lines =
+        {"# Title",
+         "## Section",
+         "### Subsection",
+         "#### Topic ####",
+         "##### Subtopic",
+         "###### Detail",
+         "```",
+         "# Code",
+         "```",
+         "Body text"};
+    auto render = [&](int row, int start = 0)
+    {
+        const auto& line = (*editor.lines)[row];
+        std::string output;
+        editor.renderLineWithSyntax(
+            output,
+            line,
+            start,
+            static_cast<int>(line.size()) - start,
+            row);
+        return output;
+    };
+    constexpr std::string_view whiteBold = "\x1b[1;38;2;255;255;255m";
+    const auto title = render(0, 2);
+    EXPECT_TRUE(title.starts_with(whiteBold));
+    EXPECT_TRUE(
+        title.ends_with(Terminal::ESC_BOLD_OFF + editor.theme.baseFg()));
+    EXPECT_TRUE(render(0).starts_with("\x1b[1;38;2;255;255;255mTitle"));
+    EXPECT_TRUE(render(1).starts_with("\x1b[1;38;2;195;195;195mSection"));
+    EXPECT_TRUE(render(2).starts_with("\x1b[1;38;2;163;163;163mSubsection"));
+    EXPECT_TRUE(render(3).starts_with("\x1b[1;38;2;141;141;141mTopic     "));
+    EXPECT_TRUE(render(4).starts_with("\x1b[1;38;2;124;124;124mSubtopic"));
+    EXPECT_TRUE(render(5).starts_with("\x1b[1;38;2;112;112;112mDetail"));
+    EXPECT_TRUE(
+        render(5).ends_with(Terminal::ESC_BOLD_OFF + editor.theme.baseFg()));
+    EXPECT_NE(render(7).find("# Code"), std::string::npos);
+    EXPECT_TRUE(render(9).starts_with("\x1b[38;2;132;132;132mBody text"));
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 7, 80), 0);
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 8, 80), 1);
+    EXPECT_EQ(editor.bufferDisplayColumn(7, 0, 2, 80), 2);
+    ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
+    EXPECT_EQ(render(0).find(whiteBold), std::string::npos);
+    EXPECT_NE(render(0).find("# Title"), std::string::npos);
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 7, 80), 7);
+}
+
 TEST(SyntaxHighlighterTest, MarkdownRenderingTogglesWithoutChangingSource)
 {
     Editor editor = Editor::createForTests();
@@ -46,6 +99,9 @@ TEST(SyntaxHighlighterTest, MarkdownRenderingTogglesWithoutChangingSource)
     EXPECT_NE(render(3).find("───"), std::string::npos);
     EXPECT_EQ(render(5).find("•"), std::string::npos);
     EXPECT_NE(render(7).find("•"), std::string::npos);
+    EXPECT_EQ(editor.bufferDisplayColumn(0, 0, 0, 80), 2);
+    EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 2, 80), 4);
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 0, 80), 0);
 
     using namespace editor::statemachine;
     ModeStateMachine machine(createModeContext(&editor), NormalMode{});

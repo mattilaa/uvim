@@ -4,6 +4,7 @@
 #include "editor.h"
 #include "json_utils.h"
 #include "syntax_state.h"
+#include "terminal.h"
 #include "text_utils.h"
 #include <algorithm>
 #include <array>
@@ -58,14 +59,100 @@ inline bool is_two_char_op(char a, char b) noexcept
 
 namespace
 {
+struct MarkdownHeading
+{
+    int start = 0;
+    size_t level = 0;
+    int closingStart = 0;
+    int closingEnd = 0;
+
+    bool conceals(int col) const
+    {
+        return (col >= start && static_cast<size_t>(col - start) < level) ||
+               (col >= closingStart && col < closingEnd);
+    }
+};
+
+constexpr std::array<std::string_view, 6> markdownHeadingColors = {
+    "\x1b[1;38;2;255;255;255m",
+    "\x1b[1;38;2;195;195;195m",
+    "\x1b[1;38;2;163;163;163m",
+    "\x1b[1;38;2;141;141;141m",
+    "\x1b[1;38;2;124;124;124m",
+    "\x1b[1;38;2;112;112;112m",
+};
+constexpr std::string_view markdownBodyColor = "\x1b[38;2;132;132;132m";
+
 #ifdef UVIM_ENABLE_TERMINAL_COLORS
+constexpr std::string_view markdownSpace = " \t";
+
+bool markdownMarkerBoundary(std::string_view line, size_t end)
+{
+    return end == line.size() || markdownSpace.find(line[end]) != line.npos;
+}
+
+size_t markdownHeadingLevel(std::string_view text)
+{
+    if(!text.starts_with('#'))
+        return 0;
+    const size_t count = std::min(text.find_first_not_of('#'), text.size());
+    return count <= 6 && markdownMarkerBoundary(text, count) ? count : 0;
+}
+
+bool markdownRule(std::string_view text)
+{
+    const char marker = text.front();
+    return (marker == '-' || marker == '*' || marker == '_') &&
+           std::count(text.begin(), text.end(), marker) >= 3 &&
+           std::all_of(
+               text.begin(),
+               text.end(),
+               [marker](char c)
+               {
+                   return c == marker ||
+                          markdownSpace.find(c) != std::string_view::npos;
+               });
+}
+
+size_t markdownListMarkerLength(std::string_view text)
+{
+    if((text.front() == '-' || text.front() == '+' || text.front() == '*') &&
+       markdownMarkerBoundary(text, 1))
+        return 1;
+    size_t end = 0;
+    while(end < text.size() && end < 9 && text_utils::is_digit(text[end]))
+        ++end;
+    if(end > 0 && end < text.size() && (text[end] == '.' || text[end] == ')') &&
+       markdownMarkerBoundary(text, end + 1))
+        return end + 1;
+    return 0;
+}
+
+SyntaxHighlighter::MarkdownLineLayout markdownLayout(std::string_view line)
+{
+    const size_t first = line.find_first_not_of(markdownSpace);
+    if(first == line.npos)
+        return {};
+    const auto text = line.substr(first);
+    if(const size_t level = markdownHeadingLevel(text))
+    {
+        const size_t title =
+            line.find_first_not_of(markdownSpace, first + level);
+        return {.hiddenPrefix = static_cast<int>(std::min(title, line.size()))};
+    }
+    if(markdownListMarkerLength(text) && !markdownRule(text))
+        return {.listIndent = 2};
+    return {};
+}
+
 std::vector<Token> markdownDisplayTokens(
     const Editor& editor,
     std::string_view line,
     bool inFence,
     char fenceChar,
     int visibleStart,
-    std::vector<std::string_view>& glyphs)
+    std::vector<std::string_view>& glyphs,
+    MarkdownHeading& heading)
 {
     constexpr std::string_view whitespace = " \t";
     size_t pos = line.find_first_not_of(whitespace);
@@ -110,45 +197,37 @@ std::vector<Token> markdownDisplayTokens(
     if(pos >= line.size())
         return tokens;
 
-    const char marker = line[pos];
     const auto rest = line.substr(pos);
-    if(marker == '#')
+    if(const size_t count = markdownHeadingLevel(rest))
     {
-        const size_t count = std::min(rest.find_first_not_of('#'), rest.size());
-        if(count <= 6 && boundary(pos + count))
+        heading = {static_cast<int>(pos), count};
+        const size_t last = line.find_last_not_of(whitespace);
+        if(last >= pos + count && line[last] == '#')
         {
-            style(editor.markupHeadingToken, pos, line.size());
-            return tokens;
+            const size_t before = line.find_last_not_of('#', last);
+            if(before != line.npos && whitespace.find(line[before]) != line.npos)
+            {
+                heading.closingStart = static_cast<int>(before + 1);
+                heading.closingEnd = static_cast<int>(last + 1);
+            }
         }
+        return tokens;
     }
-    if((marker == '-' || marker == '*' || marker == '_') &&
-       std::count(rest.begin(), rest.end(), marker) >= 3 &&
-       std::all_of(
-           rest.begin(),
-           rest.end(),
-           [&](char c)
-           { return c == marker || whitespace.find(c) != line.npos; }))
+    if(markdownRule(rest))
     {
         style(editor.markupFenceToken, pos, line.size());
         for(size_t i = pos; i < line.size(); ++i)
-            if(line[i] == marker)
+            if(line[i] == rest.front())
                 glyph(i, "─");
         return tokens;
     }
 
     size_t end = pos;
-    while(end < line.size() && end - pos < 9 && text_utils::is_digit(line[end]))
-        ++end;
-    const bool ordered = end > pos && end < line.size() &&
-                         (line[end] == '.' || line[end] == ')') &&
-                         boundary(end + 1);
-    const bool unordered =
-        (marker == '-' || marker == '+' || marker == '*') && boundary(pos + 1);
-    if(ordered || unordered)
+    if(const size_t markerLength = markdownListMarkerLength(rest))
     {
-        end = ordered ? end + 1 : pos + 1;
+        end = pos + markerLength;
         style(editor.markupHeadingToken, pos, end);
-        if(unordered)
+        if(markerLength == 1)
             glyph(pos, "•");
         pos = line.find_first_not_of(whitespace, end);
         if(pos == line.npos)
@@ -5377,24 +5456,10 @@ std::vector<Token> SyntaxHighlighter::tokenizeLine(
 #endif
 }
 
-void SyntaxHighlighter::renderLineWithSyntax(
-    std::string& output,
-    const std::string& line,
-    int start,
-    int len,
-    int fileRow) const
+SyntaxHighlighter::LineSyntaxContext
+SyntaxHighlighter::lineSyntaxContext(int fileRow) const
 {
-    if(!editor || !editor->lines || !editor->cursorX || !editor->cursorY)
-        return;
-
-    const auto& theme = editor->theme;
-    auto isInSelection = [&](int row, int col)
-    { return editor->isInSelection(row, col); };
-    auto isInVisualBlock = [&](int row, int col)
-    { return editor->isInVisualBlock(row, col); };
-    auto isInSearchMatch = [&](int row, int col)
-    { return editor->isInSearchMatch(row, col); };
-    std::vector<std::string_view> markdownGlyphs;
+    LineSyntaxContext context;
 #ifdef UVIM_ENABLE_TERMINAL_COLORS
     auto* lines = editor->lines;
     auto* buffer = editor->currentBuffer;
@@ -5500,15 +5565,9 @@ void SyntaxHighlighter::renderLineWithSyntax(
         }
     };
 
-    // Determine block comment / fence / context state for this line
-    bool blockCommentState = false;
-    bool tomlMultilineState = false;
-    char tomlQuote = 0;
-    bool markupFenceState = false;
-    char markupFenceChar = 0;
-    bool inCppMethodContext = false;
-    bool inCppFunctionContext = false;
-    bool inCppParamListContext = false;
+    auto& [blockCommentState, tomlMultilineState, tomlQuote, markupFenceState,
+           markupFenceChar, inCppMethodContext, inCppFunctionContext,
+           inCppParamListContext] = context;
 
     auto scanLineForTomlMultiline =
         [](const std::string& scanLine, bool& inMultiline, char& quoteChar)
@@ -5795,10 +5854,77 @@ void SyntaxHighlighter::renderLineWithSyntax(
         }
     }
 
-    const bool renderMarkdown = editor->markdownRender && editor->filename &&
-                                constants::matches_file_patterns(
-                                    *editor->filename,
-                                    constants::markdown_suffixes);
+#else
+    (void)fileRow;
+#endif
+    return context;
+}
+
+bool SyntaxHighlighter::rendersMarkdown() const
+{
+#ifdef UVIM_ENABLE_TERMINAL_COLORS
+    return editor && editor->markdownRender &&
+           isFileType<FileType::MarkupText>() && !isFileType<FileType::Rdoc>();
+#else
+    return false;
+#endif
+}
+
+SyntaxHighlighter::MarkdownLineLayout SyntaxHighlighter::markdownLineLayout(
+    std::string_view line,
+    int fileRow) const
+{
+#ifdef UVIM_ENABLE_TERMINAL_COLORS
+    if(rendersMarkdown())
+    {
+        const auto layout = markdownLayout(line);
+        if((layout.hiddenPrefix || layout.listIndent) &&
+           !lineSyntaxContext(fileRow).markupFenceState)
+            return layout;
+    }
+#else
+    (void)line;
+    (void)fileRow;
+#endif
+    return {};
+}
+
+void SyntaxHighlighter::renderLineWithSyntax(
+    std::string& output,
+    const std::string& line,
+    int start,
+    int len,
+    int fileRow) const
+{
+    if(!editor || !editor->lines || !editor->cursorX || !editor->cursorY)
+        return;
+
+    const auto& theme = editor->theme;
+    auto isInSelection = [&](int row, int col)
+    { return editor->isInSelection(row, col); };
+    auto isInVisualBlock = [&](int row, int col)
+    { return editor->isInVisualBlock(row, col); };
+    auto isInSearchMatch = [&](int row, int col)
+    { return editor->isInSearchMatch(row, col); };
+    std::vector<std::string_view> markdownGlyphs;
+    MarkdownHeading markdownHeading;
+    bool renderMarkdown = false;
+#ifdef UVIM_ENABLE_TERMINAL_COLORS
+    const bool isCppLike = isFileType<FileType::Cpp>() ||
+                           isFileType<FileType::Flex>() ||
+                           isFileType<FileType::Bison>();
+    auto context = lineSyntaxContext(fileRow);
+    auto& [blockCommentState, tomlMultilineState, tomlQuote, markupFenceState, markupFenceChar, inCppMethodContext, inCppFunctionContext, inCppParamListContext] =
+        context;
+
+    renderMarkdown = rendersMarkdown();
+    if(renderMarkdown && !markupFenceState)
+    {
+        const int skip =
+            std::clamp(markdownLayout(line).hiddenPrefix - start, 0, len);
+        start += skip;
+        len -= skip;
+    }
     if(renderMarkdown && editor->utf8Mode)
         markdownGlyphs.resize(len);
     const auto tokens = renderMarkdown ? markdownDisplayTokens(
@@ -5807,7 +5933,8 @@ void SyntaxHighlighter::renderLineWithSyntax(
                                              markupFenceState,
                                              markupFenceChar,
                                              start,
-                                             markdownGlyphs)
+                                             markdownGlyphs,
+                                             markdownHeading)
                                        : tokenizeLine(
                                              line,
                                              blockCommentState,
@@ -5972,6 +6099,8 @@ void SyntaxHighlighter::renderLineWithSyntax(
     std::vector<TokenType> charColors(len, TOKEN_NORMAL);
 #endif
     TokenType currentColor = TOKEN_NORMAL;
+    bool headingStyled = false;
+    bool bodyStyled = false;
     for(int x = 0; x < len;)
     {
         int col = x + start;
@@ -5979,29 +6108,58 @@ void SyntaxHighlighter::renderLineWithSyntax(
         nextCol = std::clamp(nextCol, col + 1, start + len);
         int charLen = nextCol - col;
 
-        bool highlighted = false;
-        if(isInSelection(fileRow, col) || isInVisualBlock(fileRow, col))
+        const bool selected =
+            isInSelection(fileRow, col) || isInVisualBlock(fileRow, col);
+        const bool searchMatch = !selected && isInSearchMatch(fileRow, col);
+        const bool highlighted = selected || searchMatch;
+        if(highlighted && headingStyled)
+        {
+            output += Terminal::ESC_BOLD_OFF;
+            headingStyled = false;
+        }
+
+        if(selected)
         {
             if(editor->currentMode == VISUAL_BLOCK &&
                fileRow == *editor->cursorY && col == *editor->cursorX)
                 output += theme.cursor();
             else
                 output += theme.selection();
-            highlighted = true;
         }
-        else if(isInSearchMatch(fileRow, col))
+        else if(searchMatch)
         {
             output += theme.searchMatch();
-            highlighted = true;
         }
 
-        if(!highlighted && charColors[x] != currentColor)
+        if(!highlighted && markdownHeading.level > 0 &&
+           col >= markdownHeading.start)
+        {
+            if(!headingStyled)
+            {
+                output += markdownHeadingColors[markdownHeading.level - 1];
+                headingStyled = true;
+            }
+        }
+        else if(!highlighted && renderMarkdown && charColors[x] == TOKEN_NORMAL)
+        {
+            if(!bodyStyled)
+            {
+                output += markdownBodyColor;
+                bodyStyled = true;
+                currentColor = TOKEN_NORMAL;
+            }
+        }
+        else if(!highlighted && charColors[x] != currentColor)
         {
             currentColor = charColors[x];
+            bodyStyled = false;
             output += getColorCode(currentColor);
         }
 
-        if(!markdownGlyphs.empty() && !markdownGlyphs[x].empty())
+        // Keep closing markers and markers inside quotes width preserving.
+        if(markdownHeading.conceals(col))
+            output += ' ';
+        else if(!markdownGlyphs.empty() && !markdownGlyphs[x].empty())
             output += markdownGlyphs[x];
         else
             output.append(line, col, charLen);
@@ -6010,11 +6168,14 @@ void SyntaxHighlighter::renderLineWithSyntax(
         {
             output += theme.reset();
             currentColor = TOKEN_NORMAL;
+            bodyStyled = false;
         }
         x += charLen;
     }
 
-    if(currentColor != TOKEN_NORMAL)
+    if(headingStyled)
+        output += Terminal::ESC_BOLD_OFF;
+    if(headingStyled || bodyStyled || currentColor != TOKEN_NORMAL)
     {
         output += theme.baseFg();
     }
