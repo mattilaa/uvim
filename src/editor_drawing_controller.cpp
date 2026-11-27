@@ -607,24 +607,14 @@ void EditorDrawingController::updateCursorPosition(bool flushNow)
         {
             cursorRow = layout.y + (*editor.cursorY - *editor.offsetY) + 1 +
                         editor.tabBarRows();
-            if(editor.utf8Mode && *editor.cursorY >= 0 &&
-               *editor.cursorY < (int)editor.lines->size())
-            {
-                const std::string& line = (*editor.lines)[*editor.cursorY];
-                int start = std::clamp(*editor.offsetX, 0, (int)line.size());
-                int end = std::clamp(*editor.cursorX, 0, (int)line.size());
-                if(end < start)
-                    std::swap(start, end);
-                cursorCol =
-                    text_utils::utf8DisplayWidth(
-                        std::string_view(line).substr(start, end - start)) +
-                    1 + editor.gutterWidth() + layout.x;
-            }
-            else
-            {
-                cursorCol = layout.x + (*editor.cursorX - *editor.offsetX) + 1 +
-                            editor.gutterWidth();
-            }
+            const int gutter = editor.gutterWidth();
+            const int width = std::max(1, layout.cols - gutter);
+            cursorCol = layout.x + 1 + gutter +
+                        editor.bufferDisplayColumn(
+                            *editor.cursorY,
+                            *editor.offsetX,
+                            *editor.cursorX,
+                            width);
         }
         else
         {

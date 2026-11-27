@@ -465,6 +465,7 @@ public:
     int lineNumberWidth() const;
     int gitBlameWidth() const;
     int gutterWidth() const;
+    int bufferDisplayColumn(int row, int offset, int byte, int width) const;
 
     struct LspDiagnosticSummary
     {

@@ -3,10 +3,8 @@
 #include "editor.h"
 #include "key_enums.h"
 #include "terminal.h"
-#include "text_utils.h"
 
 #include <algorithm>
-#include <string_view>
 
 namespace widgets
 {
@@ -15,20 +13,14 @@ std::pair<int, int> editorCursorScreenPosition(const Editor& editor)
     Editor::PaneLayout layout = editor.getPaneLayout(editor.activePane);
     int row = layout.y + (*editor.cursorY - *editor.offsetY) + 1 +
               editor.tabBarRows();
-    int col = layout.x + (*editor.cursorX - *editor.offsetX) + 1 +
-              editor.gutterWidth();
-    if(editor.utf8Mode && *editor.cursorY >= 0 &&
-       *editor.cursorY < (int)editor.lines->size())
-    {
-        const std::string& line = (*editor.lines)[*editor.cursorY];
-        int start = std::clamp(*editor.offsetX, 0, (int)line.size());
-        int end = std::clamp(*editor.cursorX, 0, (int)line.size());
-        if(end < start)
-            std::swap(start, end);
-        col = text_utils::utf8DisplayWidth(
-                  std::string_view(line).substr(start, end - start)) +
-              1 + editor.gutterWidth() + layout.x;
-    }
+    const int gutter = editor.gutterWidth();
+    const int width = std::max(1, layout.cols - gutter);
+    const int col = layout.x + 1 + gutter +
+                    editor.bufferDisplayColumn(
+                        *editor.cursorY,
+                        *editor.offsetX,
+                        *editor.cursorX,
+                        width);
     return {
         std::clamp(row, 1, editor.screenRows),
         std::clamp(col, 1, editor.screenCols)};

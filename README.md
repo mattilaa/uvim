@@ -961,9 +961,12 @@ line flags, and `:set` options control the compiled features at runtime.
 
 Markdown buffers use a rendered editing view by default in builds with terminal
 colors. It displays unordered lists with bullets, task lists with check marks,
-and block quotes with vertical bars. Headings, numbered lists, emphasis, and
-code have their own styling. The display keeps the source columns aligned so
-you can edit the original Markdown in place.
+and block quotes with vertical bars. Heading markers are hidden. All headings
+are bold, with white for level one and progressively darker grays for levels
+two through six. Body text uses a muted gray. Titles start at the left edge of
+the text area. Lists are indented, with nested items farther in than their parents.
+Numbered lists, emphasis, and code have their own styling. You can edit the
+original Markdown in place.
 
 Press `<leader>M` (Space, then uppercase `M`) to switch between the rendered
 view and the regular source view. Use `:set markdownrender` to enable it,

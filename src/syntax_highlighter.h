@@ -45,10 +45,30 @@ public:
         int start,
         int len,
         int fileRow) const;
+
+    struct MarkdownLineLayout
+    {
+        int hiddenPrefix = 0;
+        int listIndent = 0;
+    };
+    MarkdownLineLayout markdownLineLayout(std::string_view line, int fileRow) const;
     bool isCppMemberIndexLoaded() const;
     void ensureCppMemberIndexLoaded() const;
 
 private:
+    struct LineSyntaxContext
+    {
+        bool blockCommentState = false;
+        bool tomlMultilineState = false;
+        char tomlQuote = 0;
+        bool markupFenceState = false;
+        char markupFenceChar = 0;
+        bool inCppMethodContext = false;
+        bool inCppFunctionContext = false;
+        bool inCppParamListContext = false;
+    };
+    LineSyntaxContext lineSyntaxContext(int fileRow) const;
+    bool rendersMarkdown() const;
     Editor* editor;
     mutable bool cppMemberIndexLoaded = false;
     mutable bool cppMemberIndexPending = false;
