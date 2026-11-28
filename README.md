@@ -991,6 +991,10 @@ view and the regular source view. Use `:set markdownrender` to enable it,
 `:set nomarkdownrender` to disable it, or `:set markdownrender?` to check its
 current state.
 
+Run `:help markdown` for the in-editor guide. See the
+[Markdown editing wiki page](docs/wiki/Markdown-Editing.md) for examples and
+list shortcuts.
+
 ## Themes
 
 Built-in theme examples are in `themes/`. Copy a theme into the runtime theme
