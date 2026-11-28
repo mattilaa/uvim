@@ -83,6 +83,9 @@ std::vector<std::string> helpSearchTopics()
         "logging",
         "keys",
         "palette",
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+        "markdown",
+#endif
         "functions"};
 }
 
@@ -193,6 +196,10 @@ std::string helpTopicDescription(const std::string& topic)
         return "Ctrl+Shift keys, Alt alternatives, :set iskitty";
     if(topic == "palette")
         return "Command palette (Space Space): search and run commands";
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+    if(topic == "markdown")
+        return "Rendered Markdown, code fences, emphasis, and list editing";
+#endif
     if(topic == "tasks")
         return "Background tasks and progress";
     if(topic == "diagnostics")
@@ -1361,7 +1368,9 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
                 "  `Space-m e/w` - Active-LSP error/warning jump list",
                 "  `Space-x`  - File browser",
                 "  `Space Space` - Command palette (`:help palette`)",
-                "  `Space-M`  - Toggle Markdown display (`:set markdownrender`)",
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+                "  `Space-M`  - Toggle Markdown display (`:help markdown`)",
+#endif
                 "  `Ctrl-w`   - Browse buffers for the active pane",
                 "  `Space-w c` - Close active split pane",
 #ifdef UVIM_ENABLE_MODERN_KEYBINDINGS
@@ -2013,7 +2022,9 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `Space-x` - File browser",
             "  `Space-b d` - Close active buffer",
             "  `Space Space` - Command palette: search and run commands",
-            "  `Space-M` - Toggle Markdown display (`:set markdownrender`)",
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+            "  `Space-M` - Toggle Markdown display (`:help markdown`)",
+#endif
             "  `Ctrl-a`  - Grep search",
             "",
             "MARKS & JUMPS:",
@@ -2652,6 +2663,40 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "bar fill and track colours.",
         };
     }
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+    else if(topic_lower == "markdown")
+    {
+        lines = {
+            "# Rendered Markdown",
+            "",
+            "The full preset enables this view by default. Custom builds can",
+            "enable `markdown-render` with terminal colors.",
+            "",
+            "SWITCH VIEWS:",
+            "  `Space-M` - Toggle between rendered Markdown and source",
+            "  `:set markdownrender` / `:set nomarkdownrender` - Enable/disable",
+            "  `:set markdownrender?` - Check the current setting",
+            "",
+            "DISPLAY:",
+            "  `#` through `######` - Bold headings from white to deeper blue",
+            "  `**bold**` and `__bold__` - Bold accent text with hidden markers",
+            "  `*italic*`, `_italic_`, `***both***` - Italic or bold italic",
+            "  Bullets, task check marks, and quote bars replace source glyphs.",
+            "  Fenced code is indented. Add a language tag such as sh, python,",
+            "  or cpp to use that language's syntax colors.",
+            "  Source text stays editable and is saved as Markdown.",
+            "",
+            "LIST EDITING:",
+            "  `Enter` - Continue the list, including from a wrapped line",
+            "  `Enter` on an empty item - End the list with a blank line",
+            "  `Tab` on the new empty item - Nest it under the previous item",
+            "  `Shift-Tab` - Outdent the item in Insert or Normal mode,",
+            "                bringing its wrapped lines and children with it",
+            "  `o` / `O` in Normal mode - Open below or above the whole item",
+            "  Numbered items advance on Enter. New task items are unchecked.",
+        };
+    }
+#endif
     else if(topic_lower == "palette" || topic_lower == "commandpalette")
     {
         lines = {
@@ -2833,6 +2878,9 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:help diagnostics`",
             "  `:help keys`",
             "  `:help palette`",
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+            "  `:help markdown`",
+#endif
             "",
             "Type `:help` to see the main help page.",
         };

@@ -26,6 +26,7 @@ bool Editor::handleSetCommandImpl(std::string_view cmd)
         return false;
 
     std::string opt = std::string(cmd.substr(4));
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     if(opt == "markdownrender?" || opt == "markdownrender" ||
        opt == "nomarkdownrender" || opt.starts_with("markdownrender="))
     {
@@ -43,6 +44,7 @@ bool Editor::handleSetCommandImpl(std::string_view cmd)
             markdownRender ? "markdownrender=true" : "markdownrender=false");
         return true;
     }
+#endif
     if(opt == "collectionindentwidth?")
     {
         setStatusMessage(

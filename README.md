@@ -471,6 +471,10 @@ and as a non-interactive command-line tool.
 | `basic` | Normal development build when LSP support is not needed | Editor features, browsers, Git, search, formatters, clipboard, assembly docs, auxiliary views, tests, and compile database output | Assembly browser and all language-server clients |
 | `full` | Complete uVim development environment | All editor features, tests, compile database output, and every available LSP client | Sanitizers, debug logging, stripping, and static linking remain opt-in build modes |
 
+The `full` preset is the only preset that includes rendered Markdown by default.
+Use `--enable markdown-render` in a custom build with terminal colors, or pass
+`-DUVIM_ENABLE_MARKDOWN_RENDER=ON` when configuring directly with CMake.
+
 `embedded`, `vi-real`, `vi-min`, and `minimal` select `-Oz`, LTO, dead-code section
 collection, and binary stripping. `basic` and `full` default to Release with
 `-O2`, LTO, and dead-code section collection. Presets are starting points;
@@ -959,19 +963,37 @@ line flags, and `:set` options control the compiled features at runtime.
 
 ### Markdown display
 
-Markdown buffers use a rendered editing view by default in builds with terminal
-colors. It displays unordered lists with bullets, task lists with check marks,
+The `full` build includes the rendered Markdown editing view and enables it by
+default. It displays unordered lists with bullets, task lists with check marks,
 and block quotes with vertical bars. Heading markers are hidden. All headings
-are bold, with white for level one and progressively darker grays for levels
+are bold, with white for level one and progressively deeper blues for levels
 two through six. Body text uses a muted gray. Titles start at the left edge of
 the text area. Lists are indented, with nested items farther in than their parents.
-Numbered lists, emphasis, and code have their own styling. You can edit the
-original Markdown in place.
+Numbered lists have their own styling. Use `**bold**`, `*italic*`, or
+`***bold italic***` for inline emphasis with an accent color. The delimiters
+around bold text are hidden in the rendered view. Fenced code blocks are
+indented and use syntax colors for supported language tags, such as `sh`,
+`python`, or `cpp`. Untagged and unknown-language blocks use plain code styling.
+You can edit the original Markdown in place.
+
+In rendered Markdown, Enter continues the current list at the same indentation.
+Numbered items advance to the next number and new task items start unchecked.
+Press Tab on the new empty item to nest it under the previous item. In Insert
+or Normal mode, Shift+Tab moves a nested item back one level, taking its
+continuation lines and child items with it. Press Enter on an empty item to end
+the list and leave a blank line.
+In Normal mode, `o` opens a list item below and `O` opens one above, both at
+the current item's indentation. These commands also work on continuation lines.
+`o` and `O` open outside the full item so its wrapped text stays together.
 
 Press `<leader>M` (Space, then uppercase `M`) to switch between the rendered
 view and the regular source view. Use `:set markdownrender` to enable it,
 `:set nomarkdownrender` to disable it, or `:set markdownrender?` to check its
 current state.
+
+Run `:help markdown` for the in-editor guide. See the
+[Markdown editing wiki page](docs/wiki/Markdown-Editing.md) for examples and
+list shortcuts.
 
 ## Themes
 

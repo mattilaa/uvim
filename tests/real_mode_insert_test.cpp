@@ -1,4 +1,5 @@
 #include "real_mode_test_utils.h"
+#include <array>
 
 using namespace uvim_test;
 
@@ -566,6 +567,279 @@ TEST(RealModeTransitionsTest, EnterContinuesListIndentWithoutAccumulatingIt)
             std::string>{"    v = ['a',", "        'b', ", "        'c'];"}));
     EXPECT_EQ(*editor.cursorX, 8);
 }
+
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+TEST(RealModeTransitionsTest, MarkdownEnterContinuesListThenLeavesBlankLine)
+{
+    for(const auto& [item, marker] :
+        {std::pair{"- Item", "- "},
+         {"  + Nested", "  + "},
+         {"  9) Numbered", "  10) "},
+         {"* [x] Done", "* [ ] "}})
+    {
+        Editor editor = Editor::createForTests();
+        editor.createNewBuffer();
+        set_buffer_filename(editor, "notes.md");
+        *editor.lines = {item, "Next paragraph"};
+        *editor.cursorX = static_cast<int>((*editor.lines)[0].size());
+        auto sm = makeMachine(editor, InsertMode{});
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        EXPECT_EQ(
+            *editor.lines,
+            (std::vector<std::string>{item, marker, "Next paragraph"}));
+        EXPECT_EQ(*editor.cursorY, 1);
+        EXPECT_EQ(
+            *editor.cursorX,
+            static_cast<int>(std::string_view(marker).size()));
+
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        EXPECT_EQ(
+            *editor.lines,
+            (std::vector<std::string>{item, "", "Next paragraph"}));
+        EXPECT_EQ(*editor.cursorY, 1);
+        EXPECT_EQ(*editor.cursorX, 0);
+    }
+}
+
+TEST(RealModeTransitionsTest, MarkdownEnterSplitsItemAndSkipsLiteralMarkers)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    set_buffer_filename(editor, "notes.md");
+    *editor.lines = {"- One Two", "```", "- Code", "```", "- - -", "- Source"};
+    *editor.cursorX = 5;
+    auto sm = makeMachine(editor, InsertMode{});
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+    ASSERT_EQ((*editor.lines)[0], "- One");
+    ASSERT_EQ((*editor.lines)[1], "- Two");
+    EXPECT_EQ(*editor.cursorX, 2);
+
+    auto enterAtEnd = [&](int row)
+    {
+        *editor.cursorY = row;
+        *editor.cursorX = static_cast<int>((*editor.lines)[row].size());
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        EXPECT_EQ((*editor.lines)[row + 1], "");
+    };
+    enterAtEnd(3); // fenced code
+    enterAtEnd(6); // horizontal rule
+    ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
+    enterAtEnd(8);
+}
+
+TEST(RealModeTransitionsTest, MarkdownTabNestsNewListItems)
+{
+    for(const auto& [parent, child, next] :
+        {std::array{"- Parent", "  - ", "  - "},
+         {"  + Parent", "    + ", "    + "},
+         {"9) Parent", "   1) ", "   2) "},
+         {"* [x] Parent", "  * [ ] ", "  * [ ] "},
+         {"-\tParent", "    - ", "    - "}})
+    {
+        Editor editor = Editor::createForTests();
+        editor.createNewBuffer();
+        set_buffer_filename(editor, "notes.md");
+        *editor.lines = {parent};
+        *editor.cursorX = static_cast<int>((*editor.lines)[0].size());
+        auto sm = makeMachine(editor, InsertMode{});
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        sm.dispatch(keyCode(control::ControlKey::TAB));
+
+        ASSERT_EQ(*editor.lines, (std::vector<std::string>{parent, child}));
+        EXPECT_EQ(*editor.cursorY, 1);
+        EXPECT_EQ(
+            *editor.cursorX,
+            static_cast<int>(std::string_view(child).size()));
+        sm.dispatch('x');
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        EXPECT_EQ((*editor.lines)[1], std::string(child) + "x");
+        EXPECT_EQ((*editor.lines)[2], next);
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        EXPECT_EQ((*editor.lines)[2], "");
+    }
+}
+
+TEST(RealModeTransitionsTest, MarkdownNormalOpenCreatesListItemAboveOrBelow)
+{
+    for(const auto& [item, above, below] :
+        {std::array{"- Item", "- ", "- "},
+         {"  + Nested", "  + ", "  + "},
+         {"  9) Numbered", "  9) ", "  10) "},
+         {"* [x] Done", "* [ ] ", "* [ ] "},
+         {"  - ", "  - ", "  - "}})
+    {
+        for(const char key : {'o', 'O'})
+        {
+            Editor editor = Editor::createForTests();
+            editor.createNewBuffer();
+            set_buffer_filename(editor, "notes.md");
+            *editor.lines = {"Before", item, "# After"};
+            *editor.cursorY = 1;
+            auto sm = makeMachine(editor, NormalMode{});
+            sm.dispatch(key);
+
+            const bool opensBelow = key == 'o';
+            EXPECT_EQ(
+                *editor.lines,
+                (opensBelow
+                     ? std::vector<std::string>{"Before", item, below, "# After"}
+                     : std::vector<
+                           std::string>{"Before", above, item, "# After"}));
+            EXPECT_EQ(*editor.cursorY, opensBelow ? 2 : 1);
+            EXPECT_EQ(
+                *editor.cursorX,
+                static_cast<int>(
+                    std::string_view(opensBelow ? below : above).size()));
+            EXPECT_STREQ(sm.currentStateName(), "INSERT");
+        }
+    }
+}
+
+TEST(RealModeTransitionsTest, MarkdownNormalOpenSkipsFencesAndSourceView)
+{
+    for(const bool rendered : {true, false})
+    {
+        Editor editor = Editor::createForTests();
+        editor.createNewBuffer();
+        set_buffer_filename(editor, "notes.md");
+        *editor.lines = rendered
+                            ? std::vector<std::string>{"```", "  - Code", "```"}
+                            : std::vector<std::string>{"  - Source"};
+        *editor.cursorY = rendered ? 1 : 0;
+        editor.markdownRender = rendered;
+        auto sm = makeMachine(editor, NormalMode{});
+        sm.dispatch('o');
+        EXPECT_EQ((*editor.lines)[*editor.cursorY], "  ");
+        EXPECT_EQ(*editor.cursorX, 2);
+    }
+}
+
+TEST(RealModeTransitionsTest, MarkdownEnterAndTabFollowMultilineListItem)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    set_buffer_filename(editor, "notes.md");
+    *editor
+         .lines = {"  3) [x] Parent", "     wrapped text", "lazy continuation"};
+    *editor.cursorY = 2;
+    *editor.cursorX = static_cast<int>(editor.lines->back().size());
+    auto sm = makeMachine(editor, InsertMode{});
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+    ASSERT_EQ(editor.lines->back(), "  4) [ ] ");
+    sm.dispatch(keyCode(control::ControlKey::TAB));
+    EXPECT_EQ(editor.lines->back(), "     1) [ ] ");
+    sm.dispatch(keyCode(control::ControlKey::SHIFT_TAB));
+    EXPECT_EQ(editor.lines->back(), "  4) [ ] ");
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+    EXPECT_EQ(editor.lines->back(), "");
+}
+
+TEST(RealModeTransitionsTest, MarkdownShiftTabOutdentsOneListLevelAtATime)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    set_buffer_filename(editor, "notes.md");
+    *editor.lines =
+        {"8. Parent",
+         "   - Child",
+         "     + [x] Grandchild",
+         "     wrapped text",
+         "     + [ ] "};
+    *editor.cursorY = 4;
+    *editor.cursorX = static_cast<int>(editor.lines->back().size());
+    auto sm = makeMachine(editor, InsertMode{});
+    const int shiftTab = keyCode(control::ControlKey::SHIFT_TAB);
+    sm.dispatch(shiftTab);
+    EXPECT_EQ(editor.lines->back(), "   - ");
+    EXPECT_EQ(*editor.cursorX, 5);
+    sm.dispatch(shiftTab);
+    EXPECT_EQ(editor.lines->back(), "9. ");
+    EXPECT_EQ(*editor.cursorX, 3);
+    sm.dispatch(shiftTab);
+    EXPECT_EQ(editor.lines->back(), "9. ");
+    EXPECT_EQ(*editor.cursorY, 4);
+}
+
+TEST(RealModeTransitionsTest, MarkdownShiftTabMovesWrappedItemAndChildren)
+{
+    for(const bool normal : {false, true})
+    {
+        Editor editor = Editor::createForTests();
+        editor.createNewBuffer();
+        set_buffer_filename(editor, "notes.md");
+        *editor.lines =
+            {"- Parent",
+             "  - Child",
+             "    wrapped text",
+             "    - Grandchild",
+             "      grandchild text",
+             "- Sibling"};
+        *editor.cursorY = 2;
+        *editor.cursorX = normal ? 8 : 0;
+        auto sm = makeMachine(editor, InsertMode{});
+        if(normal)
+            sm.dispatch(keyCode(control::ControlKey::ESC));
+        const int cursor = *editor.cursorX;
+
+        sm.dispatch(keyCode(control::ControlKey::SHIFT_TAB));
+        EXPECT_EQ(
+            *editor.lines,
+            (std::vector<std::string>{
+                "- Parent",
+                "- Child",
+                "  wrapped text",
+                "  - Grandchild",
+                "    grandchild text",
+                "- Sibling"}));
+        EXPECT_EQ(*editor.cursorY, 2);
+        EXPECT_EQ(*editor.cursorX, std::max(0, cursor - 2));
+        EXPECT_STREQ(sm.currentStateName(), normal ? "NORMAL" : "INSERT");
+    }
+}
+
+TEST(RealModeTransitionsTest, MarkdownNormalOpenKeepsWrappedItemTogether)
+{
+    for(const int row : {0, 1, 3})
+    {
+        for(const char key : {'o', 'O'})
+        {
+            Editor editor = Editor::createForTests();
+            editor.createNewBuffer();
+            set_buffer_filename(editor, "notes.md");
+            const std::vector<std::string> original =
+                {"- Parent",
+                 "  Wrapped line",
+                 "",
+                 "  More text",
+                 "",
+                 "Outside"};
+            *editor.lines = original;
+            *editor.cursorY = row;
+            auto sm = makeMachine(editor, NormalMode{});
+            sm.dispatch(key);
+            auto expected = original;
+            const int opened = key == 'O' ? 0 : 4;
+            expected.insert(expected.begin() + opened, "- ");
+            EXPECT_EQ(*editor.lines, expected);
+            EXPECT_EQ(*editor.cursorY, opened);
+            EXPECT_EQ(*editor.cursorX, 2);
+        }
+    }
+}
+
+TEST(RealModeTransitionsTest, MarkdownContinuationStopsAtSeparateParagraph)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    set_buffer_filename(editor, "notes.md");
+    *editor.lines = {"- List", "  Wrapped", "", "Standalone"};
+    *editor.cursorY = 3;
+    *editor.cursorX = static_cast<int>(editor.lines->back().size());
+    auto sm = makeMachine(editor, InsertMode{});
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+    EXPECT_EQ(editor.lines->back(), "");
+}
+#endif
 
 TEST(
     RealModeTransitionsTest,

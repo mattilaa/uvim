@@ -138,6 +138,9 @@ struct Buffer
         char tomlQuote = 0;
         bool inMarkupFence = false;
         char markupFenceChar = 0;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+        MarkdownFenceState markdownFence;
+#endif
         CppMethodScanState methodState;
         CppFunctionScanState functionState;
         CppParamListScanState paramState;

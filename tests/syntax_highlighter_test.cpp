@@ -10,7 +10,7 @@
 #include <gtest/gtest.h>
 #include <thread>
 
-#ifdef UVIM_ENABLE_TERMINAL_COLORS
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
 TEST(SyntaxHighlighterTest, MarkdownHeadingColorsFollowLevel)
 {
     Editor editor = Editor::createForTests();
@@ -46,22 +46,157 @@ TEST(SyntaxHighlighterTest, MarkdownHeadingColorsFollowLevel)
     EXPECT_TRUE(
         title.ends_with(Terminal::ESC_BOLD_OFF + editor.theme.baseFg()));
     EXPECT_TRUE(render(0).starts_with("\x1b[1;38;2;255;255;255mTitle"));
-    EXPECT_TRUE(render(1).starts_with("\x1b[1;38;2;195;195;195mSection"));
-    EXPECT_TRUE(render(2).starts_with("\x1b[1;38;2;163;163;163mSubsection"));
-    EXPECT_TRUE(render(3).starts_with("\x1b[1;38;2;141;141;141mTopic     "));
-    EXPECT_TRUE(render(4).starts_with("\x1b[1;38;2;124;124;124mSubtopic"));
-    EXPECT_TRUE(render(5).starts_with("\x1b[1;38;2;112;112;112mDetail"));
+    EXPECT_TRUE(render(1).starts_with("\x1b[1;38;2;217;232;255mSection"));
+    EXPECT_TRUE(render(2).starts_with("\x1b[1;38;2;185;215;255mSubsection"));
+    EXPECT_TRUE(render(3).starts_with("\x1b[1;38;2;151;191;248mTopic     "));
+    EXPECT_TRUE(render(4).starts_with("\x1b[1;38;2;121;170;234mSubtopic"));
+    EXPECT_TRUE(render(5).starts_with("\x1b[1;38;2;101;146;218mDetail"));
     EXPECT_TRUE(
         render(5).ends_with(Terminal::ESC_BOLD_OFF + editor.theme.baseFg()));
     EXPECT_NE(render(7).find("# Code"), std::string::npos);
-    EXPECT_TRUE(render(9).starts_with("\x1b[38;2;132;132;132mBody text"));
+    EXPECT_TRUE(render(9).starts_with("\x1b[38;2;122;122;122mBody text"));
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 7, 80), 0);
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 8, 80), 1);
-    EXPECT_EQ(editor.bufferDisplayColumn(7, 0, 2, 80), 2);
+    EXPECT_EQ(editor.bufferDisplayColumn(7, 0, 2, 80), 6);
     ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
     EXPECT_EQ(render(0).find(whiteBold), std::string::npos);
     EXPECT_NE(render(0).find("# Title"), std::string::npos);
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 7, 80), 7);
+}
+
+TEST(SyntaxHighlighterTest, MarkdownInlineEmphasisUsesFontAndAccentColor)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    *editor.filename = "notes.md";
+    const std::string source =
+        "- **Assembly browser:** *italic* _also italic_ ***both*** `**code**`";
+    *editor.lines = {source, "# **Bold heading**", "Unclosed **marker"};
+    auto render = [&](int start)
+    {
+        std::string output;
+        editor.renderLineWithSyntax(
+            output,
+            source,
+            start,
+            static_cast<int>(source.size()) - start,
+            0);
+        return output;
+    };
+    const std::string bold = Terminal::ESC_BOLD;
+    const std::string italic = Terminal::ESC_ITALIC;
+    const auto strong = editor.theme.syntax(TOKEN_KEYWORD);
+    const auto emphasis = editor.theme.syntax(TOKEN_TYPE);
+    const auto output = render(0);
+    EXPECT_NE(
+        output.find(
+            bold + strong + "Assembly browser:" + Terminal::ESC_BOLD_OFF),
+        std::string::npos);
+    EXPECT_NE(
+        output.find(italic + emphasis + "italic\x1b[23m"),
+        std::string::npos);
+    EXPECT_NE(
+        output.find(italic + emphasis + "also italic\x1b[23m"),
+        std::string::npos);
+    EXPECT_NE(
+        output.find(
+            bold + italic + strong + "both" + Terminal::ESC_BOLD_OFF +
+            "\x1b[23m"),
+        std::string::npos);
+    EXPECT_NE(
+        output.find(editor.theme.syntax(TOKEN_STRING) + "`**code**`"),
+        std::string::npos);
+    EXPECT_EQ(output.find("**"), output.find("`**code**`") + 1);
+    EXPECT_EQ(output.find("***"), std::string::npos);
+    const int afterText = static_cast<int>(source.find("**", 4));
+    EXPECT_EQ(
+        editor.bufferDisplayColumn(0, 0, 2, 80),
+        editor.bufferDisplayColumn(0, 0, 4, 80));
+    EXPECT_EQ(
+        editor.bufferDisplayColumn(0, 0, afterText, 80),
+        editor.bufferDisplayColumn(0, 0, afterText + 2, 80));
+    EXPECT_TRUE(render(13).starts_with(bold + strong + "browser:"));
+    for(const int row : {1, 2})
+    {
+        const auto& line = (*editor.lines)[row];
+        std::string rendered;
+        editor.renderLineWithSyntax(
+            rendered,
+            line,
+            0,
+            static_cast<int>(line.size()),
+            row);
+        EXPECT_EQ(rendered.find("**") != std::string::npos, row == 2);
+    }
+    ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
+    EXPECT_EQ(
+        render(0).find(bold + strong + "Assembly browser:"),
+        std::string::npos);
+    EXPECT_NE(render(0).find("**"), std::string::npos);
+    EXPECT_EQ(editor.lines->front(), source);
+}
+
+TEST(SyntaxHighlighterTest, MarkdownFencesIndentAndHighlightTheirLanguage)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    *editor.filename = "notes.md";
+    *editor.lines =
+        {"````sh",
+         "scripts/release.sh --check-notes # the version in version.txt",
+         "scripts/release.sh --check-notes 0.3.3",
+         "```",
+         "# Shell comment after a shorter fence",
+         "````",
+         "~~~python",
+         "def test():",
+         "~~~",
+         "```cpp",
+         "/* comment starts",
+         "still a comment */",
+         "```",
+         "```unknown",
+         "# Literal text",
+         "```",
+         "# Heading"};
+    auto render = [&](int row)
+    {
+        const auto& line = (*editor.lines)[row];
+        std::string output;
+        editor.renderLineWithSyntax(
+            output,
+            line,
+            0,
+            static_cast<int>(line.size()),
+            row);
+        return output;
+    };
+    const auto shellCommand = render(1);
+    EXPECT_TRUE(shellCommand.starts_with(
+        editor.theme.syntax(TOKEN_FUNCTION) + "scripts/release.sh"));
+    EXPECT_NE(
+        shellCommand.find(editor.theme.syntax(TOKEN_TYPE) + "--check-notes"),
+        std::string::npos);
+    EXPECT_NE(
+        shellCommand.find(editor.theme.syntax(TOKEN_COMMENT) + "# the version"),
+        std::string::npos);
+    EXPECT_NE(
+        render(2).find(editor.theme.syntax(TOKEN_NUMBER) + "0.3.3"),
+        std::string::npos);
+    EXPECT_TRUE(
+        render(4).starts_with(editor.theme.syntax(TOKEN_COMMENT) + "# Shell"));
+    EXPECT_TRUE(
+        render(7).starts_with(editor.theme.syntax(TOKEN_KEYWORD) + "def"));
+    EXPECT_TRUE(
+        render(11).starts_with(editor.theme.syntax(TOKEN_COMMENT) + "still"));
+    EXPECT_TRUE(render(14).starts_with(
+        editor.theme.syntax(TOKEN_STRING) + "# Literal"));
+    EXPECT_NE(render(16).find("Heading"), std::string::npos);
+    EXPECT_EQ(render(16).find('#'), std::string::npos);
+    EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 0, 80), 4);
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 0, 80), 0);
+    ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
+    EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 0, 80), 0);
 }
 
 TEST(SyntaxHighlighterTest, MarkdownRenderingTogglesWithoutChangingSource)
@@ -101,7 +236,7 @@ TEST(SyntaxHighlighterTest, MarkdownRenderingTogglesWithoutChangingSource)
     EXPECT_NE(render(7).find("•"), std::string::npos);
     EXPECT_EQ(editor.bufferDisplayColumn(0, 0, 0, 80), 2);
     EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 2, 80), 4);
-    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 0, 80), 0);
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 0, 80), 4);
 
     using namespace editor::statemachine;
     ModeStateMachine machine(createModeContext(&editor), NormalMode{});

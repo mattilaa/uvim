@@ -475,9 +475,11 @@ std::optional<ModeState> InsertMode::handle(
             auto& lines = ctx.lines();
             int& cursorX = ctx.cursorX();
             int cursorY = ctx.cursorY();
-            if(cursorY >= 0 && cursorY < (int)lines.size() && cursorX > 0)
+            if(cursorY >= 0 && cursorY < (int)lines.size())
             {
                 std::string& line = lines[cursorY];
+                if(ed->outdentMarkdownListItem() || cursorX <= 0)
+                    return std::nullopt;
                 int remove = 0;
                 int i = cursorX - 1;
                 while(i >= 0 && remove < ed->tabSpaces &&

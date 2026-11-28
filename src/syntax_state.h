@@ -1,5 +1,22 @@
 #pragma once
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+#include "file_type.h"
+#include <cstddef>
+#include <optional>
+
+// State after scanning a line inside a rendered Markdown code block.
+struct MarkdownFenceState
+{
+    char marker = 0;
+    std::size_t length = 0;
+    std::optional<FileType> language;
+    bool inBlockComment = false;
+    bool inTomlMultiline = false;
+    char tomlQuote = 0;
+};
+#endif
+
 struct CppMethodScanState
 {
     bool inBlockComment = false;

@@ -3,9 +3,50 @@
 #include "editor.h"
 #include "enablelog.h"
 #include "key_enums.h"
+#include "syntax_highlighter.h"
 #include "terminal.h"
 #include "text_utils.h"
 #include <algorithm>
+#include <string_view>
+
+namespace
+{
+std::string nestedMarkdownListPrefix(
+    std::string_view parent,
+    std::string_view sibling)
+{
+    constexpr std::string_view whitespace = " \t";
+    const size_t start = parent.find_first_not_of(whitespace);
+    const size_t markerEnd = parent.find_first_of(whitespace, start);
+    const size_t content = parent.find_first_not_of(whitespace, markerEnd);
+
+    // CommonMark measures indentation in columns with four-column tab stops.
+    size_t column = 0;
+    auto advance = [&](std::string_view text)
+    {
+        for(char ch : text)
+            column += ch == '\t' ? 4 - column % 4 : 1;
+    };
+    advance(parent.substr(0, markerEnd));
+    const size_t markerColumn = column;
+    advance(parent.substr(markerEnd, content - markerEnd));
+    const size_t padding = column - markerColumn;
+
+    std::string nested(sibling.substr(0, start));
+    nested.append(markerEnd - start + (padding <= 4 ? padding : 1), ' ');
+    if(text_utils::is_digit(sibling[start]))
+    {
+        // A nested ordered list starts at one, with the parent's delimiter.
+        nested += '1';
+        nested += sibling.substr(sibling.find_first_of(".)", start));
+    }
+    else
+    {
+        nested += sibling.substr(start);
+    }
+    return nested;
+}
+} // namespace
 
 EditorEditingController::EditorEditingController(Editor& editor)
     : editor(editor)
@@ -154,10 +195,69 @@ void EditorEditingController::handleLinewiseOperator(char op, int count)
 
 void Editor::insertTabImpl()
 {
+    if(syntaxHighlighter && *cursorY > 0 &&
+       *cursorY < static_cast<int>(lines->size()))
+    {
+        std::string& line = (*lines)[*cursorY];
+        if(static_cast<size_t>(*cursorX) == line.size())
+        {
+            const auto& parent = (*lines)[*cursorY - 1];
+            const auto sibling = syntaxHighlighter->markdownListContinuation(
+                parent,
+                *cursorY - 1,
+                parent.size());
+            if(sibling && !sibling->prefix.empty() && line == sibling->prefix)
+            {
+                line = nestedMarkdownListPrefix((*lines)[sibling->itemRow], line);
+                *cursorX = static_cast<int>(line.size());
+                *dirty = true;
+                if(currentBuffer)
+                    currentBuffer->invalidateSyntaxCache();
+                needsFullRedraw = true;
+                return;
+            }
+        }
+    }
     for(int i = 0; i < tabSpaces; i++)
     {
         insertChar(' ');
     }
+}
+
+bool Editor::outdentMarkdownListItem()
+{
+    if(!syntaxHighlighter || !cursorX || !cursorY || !lines)
+        return false;
+    auto change = syntaxHighlighter->markdownListOutdent(*cursorY, *cursorX);
+    if(!change)
+        return false;
+    if(change->lines.empty())
+        return true;
+
+    const bool normal = currentMode == NORMAL;
+    if(normal)
+    {
+        beginChangeRecording(1);
+        recordChangeKey(keyCode(control::ControlKey::SHIFT_TAB));
+    }
+    std::move(
+        change->lines.begin(),
+        change->lines.end(),
+        lines->begin() + change->firstRow);
+    *cursorX = change->cursorColumn;
+    *wantedX = *cursorX;
+    *dirty = true;
+    if(normal)
+    {
+        saveState();
+        commitChangeRecording();
+    }
+    else if(currentBuffer)
+    {
+        currentBuffer->invalidateSyntaxCache();
+    }
+    needsFullRedraw = true;
+    return true;
 }
 
 void Editor::toggleCaseImpl()

@@ -23,7 +23,8 @@ void adjustHorizontalViewport(
         editor.syntaxHighlighter
             ? editor.syntaxHighlighter->markdownLineLayout(line, row)
             : SyntaxHighlighter::MarkdownLineLayout{};
-    if(layout.hiddenPrefix || layout.listIndent)
+    if(layout.hiddenPrefix || layout.displayIndent ||
+       !layout.hiddenSpans.empty())
     {
         int column = editor.bufferDisplayColumn(row, offset, cursor, cols);
         if(column >= cols)
@@ -31,7 +32,7 @@ void adjustHorizontalViewport(
             // Advance by whole source characters. Concealment and padding are
             // accounted for by the same mapping used for drawing the cursor.
             if(offset == 0)
-                column -= std::min(layout.listIndent, cols - 1);
+                column -= std::min(layout.displayIndent, cols - 1);
             offset = std::max(offset, layout.hiddenPrefix);
             if(editor.utf8Mode && offset < static_cast<int>(line.size()) &&
                (static_cast<unsigned char>(line[offset]) & 0xc0) == 0x80)
@@ -43,11 +44,12 @@ void adjustHorizontalViewport(
                     editor.utf8Mode
                         ? text_utils::nextUtf8CharStart(line, offset)
                         : offset + 1);
-                column -= editor.utf8Mode
-                              ? text_utils::utf8DisplayWidth(
-                                    std::string_view(line)
-                                        .substr(offset, next - offset))
-                              : next - offset;
+                if(layout.hiddenSpans.empty() || !layout.hides(offset))
+                    column -= editor.utf8Mode
+                                  ? text_utils::utf8DisplayWidth(
+                                        std::string_view(line)
+                                            .substr(offset, next - offset))
+                                  : next - offset;
                 offset = next;
             } while(offset < cursor && column >= cols);
         }

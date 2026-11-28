@@ -752,7 +752,9 @@ public:
     std::unordered_set<std::string> robotCustomKeywordSet;
     std::string pythonFormatter = "ruff";
     std::unordered_set<std::string> robotSettingSet;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     bool markdownRender = true;
+#endif
     TokenType markupHeadingToken = TOKEN_KEYWORD;
     TokenType markupBoldToken = TOKEN_KEYWORD;
     TokenType markupItalicToken = TOKEN_TYPE;
@@ -1006,6 +1008,7 @@ public:
 
     // Extended editing commands (for mode handlers)
     void insertTab();
+    bool outdentMarkdownListItem();
     void toggleCase();
     void joinLines();
     bool moveLineBlock(int startY, int endY, int delta);

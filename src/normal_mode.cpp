@@ -1,6 +1,7 @@
 #include "editor.h"
 #include "mode_state_machine.h"
 #include "symbol_popup_layout.h"
+#include "syntax_highlighter.h"
 #include "terminal.h"
 #include "text_utils.h"
 #include <algorithm>
@@ -14,6 +15,43 @@
 
 namespace editor::statemachine
 {
+namespace
+{
+void openInsertLine(Editor& editor, bool below)
+{
+    const int row = editor.cursorY ? *editor.cursorY : -1;
+    if(editor.syntaxHighlighter && editor.lines && row >= 0 &&
+       row < static_cast<int>(editor.lines->size()))
+    {
+        const auto& line = (*editor.lines)[row];
+        using Edit = SyntaxHighlighter::MarkdownListEdit;
+        auto item = editor.syntaxHighlighter->markdownListContinuation(
+            line,
+            row,
+            line.size(),
+            below ? Edit::OpenBelow : Edit::OpenAbove);
+        if(item)
+        {
+            const int newRow = item->insertionRow;
+            const int newColumn = static_cast<int>(item->prefix.size());
+            editor.lines
+                ->insert(editor.lines->begin() + newRow, std::move(item->prefix));
+            *editor.cursorY = newRow;
+            *editor.cursorX = newColumn;
+            *editor.wantedX = newColumn;
+            *editor.dirty = true;
+            editor.saveState();
+            editor.needsFullRedraw = true;
+            return;
+        }
+    }
+    if(below)
+        editor.insertLineBelow();
+    else
+        editor.insertLineAbove();
+}
+} // namespace
+
 void NormalMode::on_enter(ModeContext& ctx)
 {
     Editor* ed = ctx.editor;
@@ -592,12 +630,18 @@ std::optional<ModeState> NormalMode::handle(
         ctx.repeatCount = 0;
         return InsertMode{};
     }
+    if(c == keyCode(control::ControlKey::SHIFT_TAB) &&
+       ed->outdentMarkdownListItem())
+    {
+        ctx.repeatCount = 0;
+        return std::nullopt;
+    }
     if(c == keyCode(typed::TypedKey::KEY_O))
     {
         ed->beginChangeRecording(count);
         ed->recordChangeKey(c);
         ed->deferChangeRecordingCommit();
-        ed->insertLineBelow();
+        openInsertLine(*ed, true);
         ctx.repeatCount = 0;
         return InsertMode{};
     }
@@ -606,7 +650,7 @@ std::optional<ModeState> NormalMode::handle(
         ed->beginChangeRecording(count);
         ed->recordChangeKey(c);
         ed->deferChangeRecordingCommit();
-        ed->insertLineAbove();
+        openInsertLine(*ed, false);
         ctx.repeatCount = 0;
         return InsertMode{};
     }
@@ -1422,6 +1466,7 @@ std::optional<ModeState> NormalMode::handleLeaderKey(ModeContext& ctx, int c)
 #endif
     }
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     case 'M':
         ctx.commandBuffer.clear();
         ctx.repeatCount = 0;
@@ -1429,6 +1474,7 @@ std::optional<ModeState> NormalMode::handleLeaderKey(ModeContext& ctx, int c)
             ed->markdownRender ? "set nomarkdownrender" : "set markdownrender");
         return std::nullopt;
 
+#endif
     case keyCode(typed::TypedKey::KEY_M):
     {
         const int nextChar = Terminal::readKeyTimeout(300);

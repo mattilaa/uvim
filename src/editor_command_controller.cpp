@@ -844,6 +844,9 @@ std::vector<std::string> Editor::getHelpCompletionsImpl(std::string_view prefix)
          "help",
          "keys",
          "palette",
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+         "markdown",
+#endif
          "functions"
 #ifdef UVIM_ENABLE_DEBUGGER
          ,
@@ -965,10 +968,12 @@ std::vector<std::string> Editor::getSetCompletionsImpl(std::string_view prefix)
         "set noemitlsp",
         "set emitlsp?",
         "set emitlsp=",
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
         "set markdownrender",
         "set nomarkdownrender",
         "set markdownrender?",
         "set markdownrender=",
+#endif
         "set filebrowser.fuzzy",
         "set nofilebrowser.fuzzy",
         "set filebrowser.fuzzy?",
