@@ -970,8 +970,9 @@ are bold, with white for level one and progressively deeper blues for levels
 two through six. Body text uses a muted gray. Titles start at the left edge of
 the text area. Lists are indented, with nested items farther in than their parents.
 Numbered lists have their own styling. Use `**bold**`, `*italic*`, or
-`***bold italic***` for inline emphasis with an accent color. Fenced code blocks
-are indented and use syntax colors for supported language tags, such as `sh`,
+`***bold italic***` for inline emphasis with an accent color. The delimiters
+around bold text are hidden in the rendered view. Fenced code blocks are
+indented and use syntax colors for supported language tags, such as `sh`,
 `python`, or `cpp`. Untagged and unknown-language blocks use plain code styling.
 You can edit the original Markdown in place.
 

@@ -62,6 +62,7 @@ struct VisibleTextRange
     int len = 0;
     int width = 0;
     int indent = 0;
+    SyntaxHighlighter::MarkdownLineLayout layout;
 };
 
 int nextVisibleCharStart(std::string_view line, int col, int end, bool utf8Mode)
@@ -95,13 +96,12 @@ VisibleTextRange bufferTextStart(
     int offset,
     int width)
 {
-    const auto layout =
-        editor.syntaxHighlighter
-            ? editor.syntaxHighlighter->markdownLineLayout(line, row)
-            : SyntaxHighlighter::MarkdownLineLayout{};
     VisibleTextRange range;
+    range.layout = editor.syntaxHighlighter
+                       ? editor.syntaxHighlighter->markdownLineLayout(line, row)
+                       : SyntaxHighlighter::MarkdownLineLayout{};
     range.start = std::clamp(
-        std::max(offset, layout.hiddenPrefix),
+        std::max(offset, range.layout.hiddenPrefix),
         0,
         static_cast<int>(line.size()));
     if(editor.utf8Mode && range.start > 0 &&
@@ -109,7 +109,8 @@ VisibleTextRange bufferTextStart(
        (static_cast<unsigned char>(line[range.start]) & 0xc0) == 0x80)
         range.start = text_utils::prevUtf8CharStart(line, range.start);
     if(offset == 0)
-        range.indent = std::min(layout.displayIndent, std::max(0, width - 1));
+        range.indent =
+            std::min(range.layout.displayIndent, std::max(0, width - 1));
     range.width = range.indent;
     return range;
 }
@@ -123,18 +124,27 @@ VisibleTextRange visibleBufferTextRange(
 {
     auto range = bufferTextStart(editor, line, row, offset, width);
     const int end = static_cast<int>(line.size());
-    if(!editor.utf8Mode)
+    if(!editor.utf8Mode && range.layout.hiddenSpans.empty())
     {
         range.len = std::min(width - range.indent, end - range.start);
         range.width += range.len;
         return range;
     }
     int pos = range.start;
-    while(pos < end && range.width < width)
+    while(pos < end)
     {
-        const int next = text_utils::nextUtf8CharStart(line, pos);
+        if(!range.layout.hiddenSpans.empty() && range.layout.hides(pos))
+        {
+            ++pos;
+            continue;
+        }
+        if(range.width >= width)
+            break;
+        const int next = nextVisibleCharStart(line, pos, end, editor.utf8Mode);
         const int charWidth =
-            text_utils::utf8DisplayWidth(line.substr(pos, next - pos));
+            editor.utf8Mode
+                ? text_utils::utf8DisplayWidth(line.substr(pos, next - pos))
+                : 1;
         if(range.width + charWidth > width)
             break;
         range.width += charWidth;
@@ -272,7 +282,8 @@ int Editor::bufferDisplayColumn(int row, int offset, int byte, int width) const
     const auto& line = (*lines)[row];
     const auto visible = bufferTextStart(*this, line, row, offset, width);
     return visible.indent +
-           displayColumnFromByteRange(line, visible.start, byte, utf8Mode);
+           displayColumnFromByteRange(line, visible.start, byte, utf8Mode) -
+           visible.layout.hiddenBytes(visible.start, byte);
 }
 
 std::string Editor::buildTabBarLine(int width)

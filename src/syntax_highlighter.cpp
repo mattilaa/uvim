@@ -80,6 +80,7 @@ struct MarkdownEmphasisSpan
     int end;
     bool bold;
     bool italic;
+    int markerWidth;
 };
 
 constexpr std::array<std::string_view, 6> markdownHeadingColors = {
@@ -485,88 +486,15 @@ SyntaxHighlighter::MarkdownLineLayout markdownLayout(std::string_view line)
     return {};
 }
 
-std::vector<Token> markdownDisplayTokens(
-    const Editor& editor,
-    std::string_view line,
-    int visibleStart,
-    std::vector<std::string_view>& glyphs,
-    MarkdownHeading& heading,
-    std::vector<MarkdownEmphasisSpan>& emphasisSpans)
+template <class AddSpan>
+void forMarkdownInlineSpans(std::string_view line, size_t pos, AddSpan add)
 {
-    constexpr std::string_view whitespace = " \t";
-    size_t pos = line.find_first_not_of(whitespace);
-    if(pos == line.npos)
-        return {};
-
-    std::vector<Token> tokens;
-    auto style = [&](TokenType type, size_t start, size_t end)
-    {
-        tokens.push_back(
-            {type, static_cast<int>(start), static_cast<int>(end - start)});
-    };
-    // Every replacement occupies one cell, just like the ASCII source byte.
-    auto glyph = [&](size_t at, std::string_view display)
-    {
-        if(at >= static_cast<size_t>(visibleStart) &&
-           at - visibleStart < glyphs.size())
-            glyphs[at - visibleStart] = display;
-    };
-    auto boundary = [&](size_t end)
-    { return end == line.size() || whitespace.find(line[end]) != line.npos; };
-
-    while(pos < line.size() && line[pos] == '>')
-    {
-        style(editor.markupBlockquoteToken, pos, pos + 1);
-        glyph(pos, "│");
-        pos = line.find_first_not_of(whitespace, pos + 1);
-    }
-    if(pos >= line.size())
-        return tokens;
-
-    const auto rest = line.substr(pos);
-    if(const size_t count = markdownHeadingLevel(rest))
-    {
-        heading = {static_cast<int>(pos), count};
-        const size_t last = line.find_last_not_of(whitespace);
-        if(last >= pos + count && line[last] == '#')
-        {
-            const size_t before = line.find_last_not_of('#', last);
-            if(before != line.npos && whitespace.find(line[before]) != line.npos)
-            {
-                heading.closingStart = static_cast<int>(before + 1);
-                heading.closingEnd = static_cast<int>(last + 1);
-            }
-        }
-        return tokens;
-    }
-    if(markdownRule(rest))
-    {
-        style(editor.markupFenceToken, pos, line.size());
-        for(size_t i = pos; i < line.size(); ++i)
-            if(line[i] == rest.front())
-                glyph(i, "─");
-        return tokens;
-    }
-
     size_t end = pos;
-    if(const size_t markerLength = markdownListMarkerLength(rest))
+    auto boundary = [&](size_t index)
     {
-        end = pos + markerLength;
-        style(editor.markupHeadingToken, pos, end);
-        if(markerLength == 1)
-            glyph(pos, "•");
-        pos = line.find_first_not_of(whitespace, end);
-        if(pos == line.npos)
-            return tokens;
-        const auto task = line.substr(pos, 3);
-        if(markdownTaskMarker(line.substr(pos)))
-        {
-            style(editor.markupHeadingToken, pos, pos + 3);
-            glyph(pos + 1, task == "[ ]" ? "·" : "✓");
-            pos += 3;
-        }
-    }
-
+        return index == line.size() ||
+               markdownSpace.find(line[index]) != line.npos;
+    };
     for(; pos < line.size(); ++pos)
     {
         if(line[pos] == '\\')
@@ -597,29 +525,144 @@ std::vector<Token> markdownDisplayTokens(
                (ch != '`' && (line[close - 1] == '\\' ||
                               text_utils::is_space(line[close - 1]))))
                 continue;
-            if(ch == '`')
-            {
-                style(editor.markupCodeToken, pos, close + width);
-            }
-            else
-            {
-                const bool bold = width >= 2;
-                const bool italic = width != 2;
-                style(
-                    bold ? editor.markupBoldToken : editor.markupItalicToken,
-                    end,
-                    close);
-                emphasisSpans.push_back(
-                    {static_cast<int>(end),
-                     static_cast<int>(close),
-                     bold,
-                     italic});
-            }
+            add(ch, pos, end, close, close + width);
             end = close + width;
             break;
         }
         pos = end - 1;
     }
+}
+
+size_t markdownInlineStart(std::string_view line)
+{
+    size_t pos = line.find_first_not_of(markdownSpace);
+    while(pos < line.size() && line[pos] == '>')
+        pos = line.find_first_not_of(markdownSpace, pos + 1);
+    if(pos >= line.size() || markdownRule(line.substr(pos)))
+        return line.npos;
+    if(const auto heading = markdownHeadingLevel(line.substr(pos)))
+        return pos + heading;
+    if(const auto marker = markdownListMarkerLength(line.substr(pos)))
+    {
+        pos = line.find_first_not_of(markdownSpace, pos + marker);
+        if(pos < line.size() && markdownTaskMarker(line.substr(pos)))
+            pos += 3;
+    }
+    return pos;
+}
+
+std::vector<Token> markdownDisplayTokens(
+    const Editor& editor,
+    std::string_view line,
+    int visibleStart,
+    std::vector<std::string_view>& glyphs,
+    MarkdownHeading& heading,
+    std::vector<MarkdownEmphasisSpan>& emphasisSpans)
+{
+    constexpr std::string_view whitespace = " \t";
+    size_t pos = line.find_first_not_of(whitespace);
+    if(pos == line.npos)
+        return {};
+
+    std::vector<Token> tokens;
+    auto style = [&](TokenType type, size_t start, size_t end)
+    {
+        tokens.push_back(
+            {type, static_cast<int>(start), static_cast<int>(end - start)});
+    };
+    // Every replacement occupies one cell, just like the ASCII source byte.
+    auto glyph = [&](size_t at, std::string_view display)
+    {
+        if(at >= static_cast<size_t>(visibleStart) &&
+           at - visibleStart < glyphs.size())
+            glyphs[at - visibleStart] = display;
+    };
+    auto inlineStyles = [&](size_t from)
+    {
+        forMarkdownInlineSpans(
+            line,
+            from,
+            [&](char marker,
+                size_t opening,
+                size_t first,
+                size_t last,
+                size_t closing)
+            {
+                if(marker == '`')
+                {
+                    style(editor.markupCodeToken, opening, closing);
+                    return;
+                }
+                const int width = static_cast<int>(first - opening);
+                const bool bold = width >= 2;
+                style(
+                    bold ? editor.markupBoldToken : editor.markupItalicToken,
+                    first,
+                    last);
+                emphasisSpans.push_back(
+                    {static_cast<int>(first),
+                     static_cast<int>(last),
+                     bold,
+                     width != 2,
+                     bold ? width : 0});
+            });
+    };
+
+    while(pos < line.size() && line[pos] == '>')
+    {
+        style(editor.markupBlockquoteToken, pos, pos + 1);
+        glyph(pos, "│");
+        pos = line.find_first_not_of(whitespace, pos + 1);
+    }
+    if(pos >= line.size())
+        return tokens;
+
+    const auto rest = line.substr(pos);
+    if(const size_t count = markdownHeadingLevel(rest))
+    {
+        heading = {static_cast<int>(pos), count};
+        const size_t last = line.find_last_not_of(whitespace);
+        if(last >= pos + count && line[last] == '#')
+        {
+            const size_t before = line.find_last_not_of('#', last);
+            if(before != line.npos && whitespace.find(line[before]) != line.npos)
+            {
+                heading.closingStart = static_cast<int>(before + 1);
+                heading.closingEnd = static_cast<int>(last + 1);
+            }
+        }
+        inlineStyles(pos + count);
+        return tokens;
+    }
+    if(markdownRule(rest))
+    {
+        style(editor.markupFenceToken, pos, line.size());
+        for(size_t i = pos; i < line.size(); ++i)
+            if(line[i] == rest.front())
+                glyph(i, "─");
+        return tokens;
+    }
+
+    size_t end = pos;
+    if(const size_t markerLength = markdownListMarkerLength(rest))
+    {
+        end = pos + markerLength;
+        style(editor.markupHeadingToken, pos, end);
+        if(markerLength == 1)
+            glyph(pos, "•");
+        pos = line.find_first_not_of(whitespace, end);
+        if(pos == line.npos)
+            return tokens;
+        const auto task = line.substr(pos, 3);
+        if(markdownTaskMarker(line.substr(pos)))
+        {
+            style(editor.markupHeadingToken, pos, pos + 3);
+            glyph(pos + 1, task == "[ ]" ? "·" : "✓");
+            pos += 3;
+        }
+    }
+
+    inlineStyles(pos);
     return tokens;
 }
 #endif
@@ -6304,13 +6347,62 @@ SyntaxHighlighter::MarkdownLineLayout SyntaxHighlighter::markdownLineLayout(
                        ? MarkdownLineLayout{}
                        : MarkdownLineLayout{.displayIndent = 4};
         }
-        return markdownLayout(line);
+        auto layout = markdownLayout(line);
+        if(line.find("**") == line.npos && line.find("__") == line.npos)
+            return layout;
+        if(const auto delimiter = markdownFenceDelimiter(line);
+           delimiter && markdownOpensFence(*delimiter))
+            return layout;
+
+        forMarkdownInlineSpans(
+            line,
+            markdownInlineStart(line),
+            [&](char marker,
+                size_t opening,
+                size_t first,
+                size_t last,
+                size_t closing)
+            {
+                if(marker != '`' && first - opening >= 2)
+                {
+                    layout.hiddenSpans.emplace_back(
+                        static_cast<int>(opening),
+                        static_cast<int>(first));
+                    layout.hiddenSpans.emplace_back(
+                        static_cast<int>(last),
+                        static_cast<int>(closing));
+                }
+            });
+        return layout;
     }
 #else
     (void)line;
     (void)fileRow;
 #endif
     return {};
+}
+
+bool SyntaxHighlighter::MarkdownLineLayout::hides(int byte) const
+{
+    const auto span = std::lower_bound(
+        hiddenSpans.begin(),
+        hiddenSpans.end(),
+        byte,
+        [](const auto& range, int position)
+        { return range.second <= position; });
+    return span != hiddenSpans.end() && byte >= span->first;
+}
+
+int SyntaxHighlighter::MarkdownLineLayout::hiddenBytes(int start, int end) const
+{
+    int hidden = 0;
+    for(const auto& [first, last] : hiddenSpans)
+    {
+        if(first >= end)
+            break;
+        hidden += std::max(0, std::min(last, end) - std::max(first, start));
+    }
+    return hidden;
 }
 
 std::optional<SyntaxHighlighter::MarkdownListInsert>
@@ -6751,16 +6843,26 @@ void SyntaxHighlighter::renderLineWithSyntax(
         nextCol = std::clamp(nextCol, col + 1, start + len);
         int charLen = nextCol - col;
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+        while(emphasis != emphasisSpans.end() &&
+              col >= emphasis->end + emphasis->markerWidth)
+            ++emphasis;
+        if(emphasis != emphasisSpans.end() && emphasis->markerWidth &&
+           col >= emphasis->start - emphasis->markerWidth &&
+           (col < emphasis->start || col >= emphasis->end))
+        {
+            x += charLen;
+            continue;
+        }
+#endif
         const bool selected =
             isInSelection(fileRow, col) || isInVisualBlock(fileRow, col);
         const bool searchMatch = !selected && isInSearchMatch(fileRow, col);
         const bool highlighted = selected || searchMatch;
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
-        while(emphasis != emphasisSpans.end() && col >= emphasis->end)
-            ++emphasis;
-        const bool useEmphasis = !highlighted &&
+        const bool useEmphasis = !highlighted && !markdownHeading.level &&
                                  emphasis != emphasisSpans.end() &&
-                                 col >= emphasis->start;
+                                 col >= emphasis->start && col < emphasis->end;
         const bool bold = useEmphasis && emphasis->bold;
         const bool italic = useEmphasis && emphasis->italic;
         if(bold != boldStyled)

@@ -71,7 +71,7 @@ TEST(SyntaxHighlighterTest, MarkdownInlineEmphasisUsesFontAndAccentColor)
     *editor.filename = "notes.md";
     const std::string source =
         "- **Assembly browser:** *italic* _also italic_ ***both*** `**code**`";
-    *editor.lines = {source};
+    *editor.lines = {source, "# **Bold heading**", "Unclosed **marker"};
     auto render = [&](int start)
     {
         std::string output;
@@ -106,12 +106,34 @@ TEST(SyntaxHighlighterTest, MarkdownInlineEmphasisUsesFontAndAccentColor)
     EXPECT_NE(
         output.find(editor.theme.syntax(TOKEN_STRING) + "`**code**`"),
         std::string::npos);
+    EXPECT_EQ(output.find("**"), output.find("`**code**`") + 1);
+    EXPECT_EQ(output.find("***"), std::string::npos);
+    const int afterText = static_cast<int>(source.find("**", 4));
+    EXPECT_EQ(
+        editor.bufferDisplayColumn(0, 0, 2, 80),
+        editor.bufferDisplayColumn(0, 0, 4, 80));
+    EXPECT_EQ(
+        editor.bufferDisplayColumn(0, 0, afterText, 80),
+        editor.bufferDisplayColumn(0, 0, afterText + 2, 80));
     EXPECT_TRUE(render(13).starts_with(bold + strong + "browser:"));
+    for(const int row : {1, 2})
+    {
+        const auto& line = (*editor.lines)[row];
+        std::string rendered;
+        editor.renderLineWithSyntax(
+            rendered,
+            line,
+            0,
+            static_cast<int>(line.size()),
+            row);
+        EXPECT_EQ(rendered.find("**") != std::string::npos, row == 2);
+    }
     ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
     EXPECT_EQ(
         render(0).find(bold + strong + "Assembly browser:"),
         std::string::npos);
-    EXPECT_EQ(*editor.lines, std::vector<std::string>{source});
+    EXPECT_NE(render(0).find("**"), std::string::npos);
+    EXPECT_EQ(editor.lines->front(), source);
 }
 
 TEST(SyntaxHighlighterTest, MarkdownFencesIndentAndHighlightTheirLanguage)

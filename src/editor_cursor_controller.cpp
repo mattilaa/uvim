@@ -23,7 +23,8 @@ void adjustHorizontalViewport(
         editor.syntaxHighlighter
             ? editor.syntaxHighlighter->markdownLineLayout(line, row)
             : SyntaxHighlighter::MarkdownLineLayout{};
-    if(layout.hiddenPrefix || layout.displayIndent)
+    if(layout.hiddenPrefix || layout.displayIndent ||
+       !layout.hiddenSpans.empty())
     {
         int column = editor.bufferDisplayColumn(row, offset, cursor, cols);
         if(column >= cols)
@@ -43,11 +44,12 @@ void adjustHorizontalViewport(
                     editor.utf8Mode
                         ? text_utils::nextUtf8CharStart(line, offset)
                         : offset + 1);
-                column -= editor.utf8Mode
-                              ? text_utils::utf8DisplayWidth(
-                                    std::string_view(line)
-                                        .substr(offset, next - offset))
-                              : next - offset;
+                if(layout.hiddenSpans.empty() || !layout.hides(offset))
+                    column -= editor.utf8Mode
+                                  ? text_utils::utf8DisplayWidth(
+                                        std::string_view(line)
+                                            .substr(offset, next - offset))
+                                  : next - offset;
                 offset = next;
             } while(offset < cursor && column >= cols);
         }

@@ -10,6 +10,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 class Editor;
@@ -51,6 +52,9 @@ public:
     {
         int hiddenPrefix = 0;
         int displayIndent = 0;
+        std::vector<std::pair<int, int>> hiddenSpans;
+        bool hides(int byte) const;
+        int hiddenBytes(int start, int end) const;
     };
     MarkdownLineLayout markdownLineLayout(std::string_view line, int fileRow) const;
     enum class MarkdownListEdit
