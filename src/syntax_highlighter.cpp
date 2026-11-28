@@ -86,6 +86,205 @@ constexpr std::string_view markdownBodyColor = "\x1b[38;2;122;122;122m";
 
 constexpr std::string_view markdownSpace = " \t";
 
+struct MarkdownFenceDelimiter
+{
+    size_t start;
+    size_t length;
+    char marker;
+    std::string_view info;
+};
+
+std::optional<MarkdownFenceDelimiter> markdownFenceDelimiter(
+    std::string_view line)
+{
+    const size_t start = line.find_first_not_of(markdownSpace);
+    if(start == line.npos || (line[start] != '`' && line[start] != '~'))
+        return std::nullopt;
+    const char marker = line[start];
+    const size_t end =
+        std::min(line.find_first_not_of(marker, start), line.size());
+    if(end - start < 3)
+        return std::nullopt;
+    return MarkdownFenceDelimiter{start, end - start, marker, line.substr(end)};
+}
+
+bool markdownOpensFence(const MarkdownFenceDelimiter& delimiter)
+{
+    return delimiter.marker != '`' ||
+           delimiter.info.find('`') == delimiter.info.npos;
+}
+
+bool markdownClosesFence(
+    const MarkdownFenceDelimiter& delimiter,
+    const MarkdownFenceState& fence)
+{
+    return delimiter.marker == fence.marker &&
+           delimiter.length >= fence.length &&
+           delimiter.info.find_first_not_of(markdownSpace) ==
+               delimiter.info.npos;
+}
+
+std::optional<FileType> markdownFenceLanguage(std::string_view info)
+{
+    const size_t start = info.find_first_not_of(markdownSpace);
+    if(start == info.npos)
+        return std::nullopt;
+    info.remove_prefix(start);
+    const auto name = info.substr(0, info.find_first_of(markdownSpace));
+    using enum FileType;
+    constexpr std::pair<std::string_view, FileType> languages[] = {
+        {"sh", Shell},
+        {"bash", Shell},
+        {"zsh", Shell},
+        {"shell", Shell},
+        {"ksh", Shell},
+        {"dash", Shell},
+        {"cpp", Cpp},
+        {"c++", Cpp},
+        {"c", Cpp},
+        {"cc", Cpp},
+        {"cxx", Cpp},
+        {"h", Cpp},
+        {"hpp", Cpp},
+        {"python", Python},
+        {"py", Python},
+        {"python3", Python},
+        {"javascript", JavaScript},
+        {"js", JavaScript},
+        {"typescript", TypeScript},
+        {"ts", TypeScript},
+        {"csharp", CSharp},
+        {"cs", CSharp},
+        {"c#", CSharp},
+        {"powershell", PowerShell},
+        {"ps1", PowerShell},
+        {"json", Json},
+        {"yaml", Yaml},
+        {"yml", Yaml},
+        {"toml", Toml},
+        {"html", Html},
+        {"xml", Xml},
+        {"css", Css},
+        {"cmake", CMake},
+        {"mlang", Mla},
+        {"mla", Mla},
+        {"asm", Asm},
+        {"robot", Robot},
+    };
+    for(const auto& [alias, type] : languages)
+        if(text_utils::iequals_ascii(name, alias))
+            return type;
+    return std::nullopt;
+}
+
+std::vector<Token> tokenizeMarkdownShell(std::string_view line)
+{
+    constexpr std::string_view operators = ";|&<>()";
+    constexpr std::string_view keywords[] =
+        {"if",
+         "then",
+         "elif",
+         "else",
+         "fi",
+         "for",
+         "in",
+         "do",
+         "done",
+         "case",
+         "esac",
+         "while",
+         "until",
+         "function",
+         "export",
+         "local"};
+    std::vector<Token> tokens;
+    bool command = true;
+    size_t i = 0;
+    auto add = [&](TokenType type, size_t start, size_t end)
+    {
+        tokens.push_back(
+            {type, static_cast<int>(start), static_cast<int>(end - start)});
+    };
+    while(i < line.size())
+    {
+        const size_t start = i;
+        const char ch = line[i++];
+        if(text_utils::is_space(ch))
+            continue;
+        if(ch == '#' && (start == 0 || text_utils::is_space(line[start - 1]) ||
+                         operators.find(line[start - 1]) != operators.npos))
+        {
+            add(TOKEN_COMMENT, start, line.size());
+            break;
+        }
+        if(operators.find(ch) != operators.npos)
+        {
+            add(TOKEN_OPERATOR, start, i);
+            command = ch != '<' && ch != '>';
+            continue;
+        }
+        if(ch == '\'' || ch == '"' || ch == '`')
+        {
+            while(i < line.size())
+            {
+                const char next = line[i++];
+                if(next == ch)
+                    break;
+                if(ch != '\'' && next == '\\' && i < line.size())
+                    ++i;
+            }
+            add(TOKEN_STRING, start, i);
+        }
+        else if(ch == '$')
+        {
+            if(i < line.size() && line[i] == '{')
+            {
+                const size_t end = line.find('}', i + 1);
+                if(end != line.npos)
+                    i = end + 1;
+            }
+            else
+            {
+                while(i < line.size() && text_utils::isIdent(line[i]))
+                    ++i;
+            }
+            add(TOKEN_TYPE, start, i);
+        }
+        else
+        {
+            while(i < line.size())
+            {
+                if(line[i - 1] == '\\')
+                    ++i;
+                else if(
+                    text_utils::is_space(line[i]) ||
+                    operators.find(line[i]) != operators.npos ||
+                    std::string_view("\"'\x60$").find(line[i]) != line.npos)
+                    break;
+                else
+                    ++i;
+            }
+            const auto word = line.substr(start, i - start);
+            if(std::ranges::find(keywords, word) != std::end(keywords))
+            {
+                add(TOKEN_KEYWORD, start, i);
+                command = true;
+                continue;
+            }
+            if(command)
+                add(TOKEN_FUNCTION, start, i);
+            else if(word.size() > 1 && word.starts_with('-'))
+                add(TOKEN_TYPE, start, i);
+            else if(
+                text_utils::is_digit(ch) &&
+                word.find_first_not_of("0123456789.") == word.npos)
+                add(TOKEN_NUMBER, start, i);
+        }
+        command = false;
+    }
+    return tokens;
+}
+
 bool markdownMarkerBoundary(std::string_view line, size_t end)
 {
     return end == line.size() || markdownSpace.find(line[end]) != line.npos;
@@ -273,15 +472,13 @@ SyntaxHighlighter::MarkdownLineLayout markdownLayout(std::string_view line)
         return {.hiddenPrefix = static_cast<int>(std::min(title, line.size()))};
     }
     if(markdownListMarkerLength(text) && !markdownRule(text))
-        return {.listIndent = 2};
+        return {.displayIndent = 2};
     return {};
 }
 
 std::vector<Token> markdownDisplayTokens(
     const Editor& editor,
     std::string_view line,
-    bool inFence,
-    char fenceChar,
     int visibleStart,
     std::vector<std::string_view>& glyphs,
     MarkdownHeading& heading)
@@ -306,19 +503,6 @@ std::vector<Token> markdownDisplayTokens(
     };
     auto boundary = [&](size_t end)
     { return end == line.size() || whitespace.find(line[end]) != line.npos; };
-
-    const auto content = line.substr(pos);
-    const bool fence = content.starts_with("```") || content.starts_with("~~~");
-    if(inFence || fence)
-    {
-        style(
-            fence && (!inFence || content.front() == fenceChar)
-                ? editor.markupFenceToken
-                : editor.markupCodeToken,
-            pos,
-            line.size());
-        return tokens;
-    }
 
     while(pos < line.size() && line[pos] == '>')
     {
@@ -2167,6 +2351,10 @@ bool SyntaxHighlighter::isSystemInclude(std::string_view header) const
 
 bool SyntaxHighlighter::isFileType(FileType type) const
 {
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+    if(fencedCodeFileType)
+        return *fencedCodeFileType == type;
+#endif
     return editor && editor->isFileType(type);
 }
 
@@ -5587,6 +5775,63 @@ std::vector<Token> SyntaxHighlighter::tokenizeLine(
 #endif
 }
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+std::vector<Token> SyntaxHighlighter::tokenizeMarkdownCode(
+    const std::string& line,
+    MarkdownFenceState& fence) const
+{
+    if(!fence.language)
+        return {{editor->markupCodeToken, 0, static_cast<int>(line.size())}};
+    if(fence.language == FileType::Shell)
+        return tokenizeMarkdownShell(line);
+
+    struct RestoreType
+    {
+        std::optional<FileType>& slot;
+        std::optional<FileType> saved;
+
+        ~RestoreType()
+        {
+            slot = saved;
+        }
+    } restore{fencedCodeFileType, fencedCodeFileType};
+
+    fencedCodeFileType = fence.language;
+    bool unusedFence = false;
+    char unusedMarker = 0;
+    return tokenizeLine(
+        line,
+        fence.inBlockComment,
+        fence.inTomlMultiline,
+        fence.tomlQuote,
+        unusedFence,
+        unusedMarker);
+}
+
+void SyntaxHighlighter::scanMarkdownFence(
+    const std::string& line,
+    MarkdownFenceState& fence) const
+{
+    if(const auto delimiter = markdownFenceDelimiter(line))
+    {
+        if(!fence.marker && markdownOpensFence(*delimiter))
+        {
+            fence.marker = delimiter->marker;
+            fence.length = delimiter->length;
+            fence.language = markdownFenceLanguage(delimiter->info);
+            return;
+        }
+        if(fence.marker && markdownClosesFence(*delimiter, fence))
+        {
+            fence = {};
+            return;
+        }
+    }
+    if(fence.marker && fence.language && fence.language != FileType::Shell)
+        tokenizeMarkdownCode(line, fence);
+}
+#endif
+
 SyntaxHighlighter::LineSyntaxContext
 SyntaxHighlighter::lineSyntaxContext(int fileRow) const
 {
@@ -5698,7 +5943,7 @@ SyntaxHighlighter::lineSyntaxContext(int fileRow) const
 
     auto& [blockCommentState, tomlMultilineState, tomlQuote, markupFenceState,
            markupFenceChar, inCppMethodContext, inCppFunctionContext,
-           inCppParamListContext] = context;
+           inCppParamListContext] = context.source;
 
     auto scanLineForTomlMultiline =
         [](const std::string& scanLine, bool& inMultiline, char& quoteChar)
@@ -5743,6 +5988,10 @@ SyntaxHighlighter::lineSyntaxContext(int fileRow) const
         }
     };
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+    const bool markdown = isFileType<FileType::MarkupText>() &&
+                          !isFileType<FileType::Rdoc>();
+#endif
     auto scanLineForMarkupFence =
         [](const std::string& scanLine, bool& inFence, char& fenceChar)
     {
@@ -5798,6 +6047,9 @@ SyntaxHighlighter::lineSyntaxContext(int fileRow) const
                     lineState.tomlQuote = prev.tomlQuote;
                     lineState.inMarkupFence = prev.inMarkupFence;
                     lineState.markupFenceChar = prev.markupFenceChar;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+                    lineState.markdownFence = prev.markdownFence;
+#endif
                     lineState.methodState = prev.methodState;
                     lineState.functionState = prev.functionState;
                     lineState.paramState = prev.paramState;
@@ -5848,6 +6100,11 @@ SyntaxHighlighter::lineSyntaxContext(int fileRow) const
                         lineState.inMarkupFence,
                         lineState.markupFenceChar);
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+                if(markdown)
+                    scanMarkdownFence(curLine, lineState.markdownFence);
+#endif
+
                 // PowerShell comments and here-strings: the tokenizer
                 // itself advances the state.
                 if(isFileType<FileType::PowerShell>())
@@ -5875,6 +6132,9 @@ SyntaxHighlighter::lineSyntaxContext(int fileRow) const
             tomlQuote = prev.tomlQuote;
             markupFenceState = prev.inMarkupFence;
             markupFenceChar = prev.markupFenceChar;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+            context.markdownFence = prev.markdownFence;
+#endif
         }
         if(absoluteLineNum < (int)buffer->syntaxCache.size())
         {
@@ -5968,6 +6228,10 @@ SyntaxHighlighter::lineSyntaxContext(int fileRow) const
                     (*lines)[i],
                     markupFenceState,
                     markupFenceChar);
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+                if(markdown)
+                    scanMarkdownFence((*lines)[i], context.markdownFence);
+#endif
             }
         }
         if(isFileType<FileType::PowerShell>())
@@ -6008,10 +6272,15 @@ SyntaxHighlighter::MarkdownLineLayout SyntaxHighlighter::markdownLineLayout(
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
     if(rendersMarkdown())
     {
-        const auto layout = markdownLayout(line);
-        if((layout.hiddenPrefix || layout.listIndent) &&
-           !lineSyntaxContext(fileRow).markupFenceState)
-            return layout;
+        const auto fence = lineSyntaxContext(fileRow).markdownFence;
+        if(fence.marker)
+        {
+            const auto delimiter = markdownFenceDelimiter(line);
+            return delimiter && markdownClosesFence(*delimiter, fence)
+                       ? MarkdownLineLayout{}
+                       : MarkdownLineLayout{.displayIndent = 4};
+        }
+        return markdownLayout(line);
     }
 #else
     (void)line;
@@ -6034,7 +6303,7 @@ SyntaxHighlighter::markdownListContinuation(
     const auto& lines = *editor->lines;
 
     const size_t first = line.find_first_not_of(markdownSpace);
-    if(first == line.npos || lineSyntaxContext(fileRow).markupFenceState)
+    if(first == line.npos || lineSyntaxContext(fileRow).markdownFence.marker)
         return std::nullopt;
 
     int itemRow = fileRow;
@@ -6097,7 +6366,7 @@ SyntaxHighlighter::markdownListOutdent(int fileRow, int cursor) const
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
     if(!rendersMarkdown() || !editor->lines || fileRow < 0 ||
        fileRow >= static_cast<int>(editor->lines->size()) ||
-       lineSyntaxContext(fileRow).markupFenceState)
+       lineSyntaxContext(fileRow).markdownFence.marker)
         return std::nullopt;
 
     const auto& lines = *editor->lines;
@@ -6240,10 +6509,12 @@ void SyntaxHighlighter::renderLineWithSyntax(
                            isFileType<FileType::Bison>();
     auto context = lineSyntaxContext(fileRow);
     auto& [blockCommentState, tomlMultilineState, tomlQuote, markupFenceState, markupFenceChar, inCppMethodContext, inCppFunctionContext, inCppParamListContext] =
-        context;
+        context.source;
 
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
-    if(renderMarkdown && !markupFenceState)
+    auto& fence = context.markdownFence;
+    const bool inCode = renderMarkdown && fence.marker;
+    if(renderMarkdown && !inCode)
     {
         const int skip =
             std::clamp(markdownLayout(line).hiddenPrefix - start, 0, len);
@@ -6257,14 +6528,34 @@ void SyntaxHighlighter::renderLineWithSyntax(
     {
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
         if(renderMarkdown)
+        {
+            if(const auto delimiter = markdownFenceDelimiter(line);
+               delimiter && (inCode ? markdownClosesFence(*delimiter, fence)
+                                    : markdownOpensFence(*delimiter)))
+                return std::vector<Token>{
+                    {editor->markupFenceToken,
+                     static_cast<int>(delimiter->start),
+                     static_cast<int>(line.size() - delimiter->start)}};
+            if(inCode)
+                return tokenizeMarkdownCode(line, fence);
             return markdownDisplayTokens(
-                *editor, line, markupFenceState, markupFenceChar,
-                start, markdownGlyphs, markdownHeading);
+                *editor,
+                line,
+                start,
+                markdownGlyphs,
+                markdownHeading);
+        }
 #endif
         return tokenizeLine(
-            line, blockCommentState, tomlMultilineState, tomlQuote,
-            markupFenceState, markupFenceChar, inCppMethodContext,
-            inCppFunctionContext, inCppParamListContext);
+            line,
+            blockCommentState,
+            tomlMultilineState,
+            tomlQuote,
+            markupFenceState,
+            markupFenceChar,
+            inCppMethodContext,
+            inCppFunctionContext,
+            inCppParamListContext);
     }();
 
     std::vector<TokenType> charColors(len, TOKEN_NORMAL);
@@ -6466,7 +6757,8 @@ void SyntaxHighlighter::renderLineWithSyntax(
                 headingStyled = true;
             }
         }
-        else if(!highlighted && renderMarkdown && charColors[x] == TOKEN_NORMAL)
+        else if(!highlighted && renderMarkdown && !inCode &&
+                charColors[x] == TOKEN_NORMAL)
         {
             if(!bodyStyled)
             {

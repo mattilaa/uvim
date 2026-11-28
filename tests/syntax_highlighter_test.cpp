@@ -57,11 +57,74 @@ TEST(SyntaxHighlighterTest, MarkdownHeadingColorsFollowLevel)
     EXPECT_TRUE(render(9).starts_with("\x1b[38;2;122;122;122mBody text"));
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 7, 80), 0);
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 8, 80), 1);
-    EXPECT_EQ(editor.bufferDisplayColumn(7, 0, 2, 80), 2);
+    EXPECT_EQ(editor.bufferDisplayColumn(7, 0, 2, 80), 6);
     ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
     EXPECT_EQ(render(0).find(whiteBold), std::string::npos);
     EXPECT_NE(render(0).find("# Title"), std::string::npos);
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 7, 80), 7);
+}
+
+TEST(SyntaxHighlighterTest, MarkdownFencesIndentAndHighlightTheirLanguage)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    *editor.filename = "notes.md";
+    *editor.lines =
+        {"````sh",
+         "scripts/release.sh --check-notes # the version in version.txt",
+         "scripts/release.sh --check-notes 0.3.3",
+         "```",
+         "# Shell comment after a shorter fence",
+         "````",
+         "~~~python",
+         "def test():",
+         "~~~",
+         "```cpp",
+         "/* comment starts",
+         "still a comment */",
+         "```",
+         "```unknown",
+         "# Literal text",
+         "```",
+         "# Heading"};
+    auto render = [&](int row)
+    {
+        const auto& line = (*editor.lines)[row];
+        std::string output;
+        editor.renderLineWithSyntax(
+            output,
+            line,
+            0,
+            static_cast<int>(line.size()),
+            row);
+        return output;
+    };
+    const auto shellCommand = render(1);
+    EXPECT_TRUE(shellCommand.starts_with(
+        editor.theme.syntax(TOKEN_FUNCTION) + "scripts/release.sh"));
+    EXPECT_NE(
+        shellCommand.find(editor.theme.syntax(TOKEN_TYPE) + "--check-notes"),
+        std::string::npos);
+    EXPECT_NE(
+        shellCommand.find(editor.theme.syntax(TOKEN_COMMENT) + "# the version"),
+        std::string::npos);
+    EXPECT_NE(
+        render(2).find(editor.theme.syntax(TOKEN_NUMBER) + "0.3.3"),
+        std::string::npos);
+    EXPECT_TRUE(
+        render(4).starts_with(editor.theme.syntax(TOKEN_COMMENT) + "# Shell"));
+    EXPECT_TRUE(
+        render(7).starts_with(editor.theme.syntax(TOKEN_KEYWORD) + "def"));
+    EXPECT_TRUE(
+        render(11).starts_with(editor.theme.syntax(TOKEN_COMMENT) + "still"));
+    EXPECT_TRUE(render(14).starts_with(
+        editor.theme.syntax(TOKEN_STRING) + "# Literal"));
+    EXPECT_NE(render(16).find("Heading"), std::string::npos);
+    EXPECT_EQ(render(16).find('#'), std::string::npos);
+    EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 0, 80), 4);
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 0, 80), 0);
+    ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
+    EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 0, 80), 0);
 }
 
 TEST(SyntaxHighlighterTest, MarkdownRenderingTogglesWithoutChangingSource)
@@ -101,7 +164,7 @@ TEST(SyntaxHighlighterTest, MarkdownRenderingTogglesWithoutChangingSource)
     EXPECT_NE(render(7).find("•"), std::string::npos);
     EXPECT_EQ(editor.bufferDisplayColumn(0, 0, 0, 80), 2);
     EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 2, 80), 4);
-    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 0, 80), 0);
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 0, 80), 4);
 
     using namespace editor::statemachine;
     ModeStateMachine machine(createModeContext(&editor), NormalMode{});

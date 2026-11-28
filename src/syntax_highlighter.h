@@ -1,6 +1,7 @@
 #pragma once
 
 #include "file_type.h"
+#include "syntax_state.h"
 #include "token_type.h"
 #include <filesystem>
 #include <functional>
@@ -49,7 +50,7 @@ public:
     struct MarkdownLineLayout
     {
         int hiddenPrefix = 0;
-        int listIndent = 0;
+        int displayIndent = 0;
     };
     MarkdownLineLayout markdownLineLayout(std::string_view line, int fileRow) const;
     enum class MarkdownListEdit
@@ -84,17 +85,32 @@ public:
 private:
     struct LineSyntaxContext
     {
-        bool blockCommentState = false;
-        bool tomlMultilineState = false;
-        char tomlQuote = 0;
-        bool markupFenceState = false;
-        char markupFenceChar = 0;
-        bool inCppMethodContext = false;
-        bool inCppFunctionContext = false;
-        bool inCppParamListContext = false;
+        struct SourceState
+        {
+            bool blockCommentState = false;
+            bool tomlMultilineState = false;
+            char tomlQuote = 0;
+            bool markupFenceState = false;
+            char markupFenceChar = 0;
+            bool inCppMethodContext = false;
+            bool inCppFunctionContext = false;
+            bool inCppParamListContext = false;
+        } source;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+        MarkdownFenceState markdownFence;
+#endif
     };
+
     LineSyntaxContext lineSyntaxContext(int fileRow) const;
     bool rendersMarkdown() const;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+    void scanMarkdownFence(const std::string& line, MarkdownFenceState& fence)
+        const;
+    std::vector<Token> tokenizeMarkdownCode(
+        const std::string& line,
+        MarkdownFenceState& fence) const;
+    mutable std::optional<FileType> fencedCodeFileType;
+#endif
     Editor* editor;
     mutable bool cppMemberIndexLoaded = false;
     mutable bool cppMemberIndexPending = false;

@@ -969,8 +969,10 @@ and block quotes with vertical bars. Heading markers are hidden. All headings
 are bold, with white for level one and progressively deeper blues for levels
 two through six. Body text uses a muted gray. Titles start at the left edge of
 the text area. Lists are indented, with nested items farther in than their parents.
-Numbered lists, emphasis, and code have their own styling. You can edit the
-original Markdown in place.
+Numbered lists and emphasis have their own styling. Fenced code blocks are
+indented and use syntax colors for supported language tags, such as `sh`,
+`python`, or `cpp`. Untagged and unknown-language blocks use plain code styling.
+You can edit the original Markdown in place.
 
 In rendered Markdown, Enter continues the current list at the same indentation.
 Numbered items advance to the next number and new task items start unchecked.

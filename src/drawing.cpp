@@ -109,7 +109,7 @@ VisibleTextRange bufferTextStart(
        (static_cast<unsigned char>(line[range.start]) & 0xc0) == 0x80)
         range.start = text_utils::prevUtf8CharStart(line, range.start);
     if(offset == 0)
-        range.indent = std::min(layout.listIndent, std::max(0, width - 1));
+        range.indent = std::min(layout.displayIndent, std::max(0, width - 1));
     range.width = range.indent;
     return range;
 }
