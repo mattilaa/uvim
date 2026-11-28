@@ -135,6 +135,106 @@ bool markdownTaskMarker(std::string_view text)
            markdownMarkerBoundary(text, 3);
 }
 
+int markdownIndentColumns(std::string_view prefix)
+{
+    int column = 0;
+    for(char ch : prefix)
+        column += ch == '\t' ? 4 - column % 4 : 1;
+    return column;
+}
+
+struct MarkdownListItem
+{
+    size_t start;
+    size_t markerLength;
+    size_t content;
+    int contentColumn;
+    bool task;
+};
+
+std::optional<MarkdownListItem> markdownListItem(std::string_view line)
+{
+    const size_t start = line.find_first_not_of(markdownSpace);
+    if(start == line.npos)
+        return std::nullopt;
+    const auto text = line.substr(start);
+    const size_t markerLength = markdownListMarkerLength(text);
+    if(!markerLength || markdownRule(text))
+        return std::nullopt;
+
+    const size_t markerEnd = start + markerLength;
+    size_t content = line.find_first_not_of(markdownSpace, markerEnd);
+    const int markerColumn = markdownIndentColumns(line.substr(0, markerEnd));
+    const int padding =
+        content == line.npos
+            ? 1
+            : markdownIndentColumns(line.substr(0, content)) - markerColumn;
+    const bool task =
+        content != line.npos && markdownTaskMarker(line.substr(content));
+    return MarkdownListItem{
+        start,
+        markerLength,
+        content,
+        markerColumn + (padding <= 4 ? padding : 1),
+        task};
+}
+
+bool markdownParagraphText(std::string_view text)
+{
+    return !markdownHeadingLevel(text) && !markdownRule(text) &&
+           !text.starts_with('>') && !text.starts_with("```") &&
+           !text.starts_with("~~~") &&
+           !(text.starts_with('=') &&
+             text.find_first_not_of("= \t") == text.npos) &&
+           !text.starts_with('<');
+}
+
+int markdownListParagraphEnd(
+    const std::vector<std::string>& lines,
+    int row,
+    const MarkdownListItem& item)
+{
+    int end = row;
+    bool uninterrupted = item.content != std::string_view::npos;
+    for(int next = row + 1; next < static_cast<int>(lines.size()); ++next)
+    {
+        const std::string_view line = lines[next];
+        const size_t start = line.find_first_not_of(markdownSpace);
+        if(start == line.npos)
+        {
+            uninterrupted = false;
+            continue;
+        }
+        if(markdownListItem(line) ||
+           !markdownParagraphText(line.substr(start)) ||
+           (!uninterrupted &&
+            markdownIndentColumns(line.substr(0, start)) < item.contentColumn))
+            break;
+        end = next;
+        uninterrupted = true;
+    }
+    return end;
+}
+
+// A list paragraph can wrap at the item's content indentation or omit the
+// indentation while the paragraph is uninterrupted.
+int markdownListOwner(const std::vector<std::string>& lines, int row)
+{
+    for(int prev = row - 1; prev >= 0; --prev)
+    {
+        const std::string_view line = lines[prev];
+        const size_t start = line.find_first_not_of(markdownSpace);
+        if(start == line.npos)
+            continue;
+        if(const auto item = markdownListItem(line))
+            return markdownListParagraphEnd(lines, prev, *item) >= row ? prev
+                                                                       : -1;
+        if(!markdownParagraphText(line.substr(start)))
+            break;
+    }
+    return -1;
+}
+
 SyntaxHighlighter::MarkdownLineLayout markdownLayout(std::string_view line)
 {
     const size_t first = line.find_first_not_of(markdownSpace);
@@ -5895,46 +5995,65 @@ SyntaxHighlighter::MarkdownLineLayout SyntaxHighlighter::markdownLineLayout(
     return {};
 }
 
-std::optional<std::string> SyntaxHighlighter::markdownListContinuation(
+std::optional<SyntaxHighlighter::MarkdownListInsert>
+SyntaxHighlighter::markdownListContinuation(
     std::string_view line,
     int fileRow,
     size_t cursor,
     MarkdownListEdit edit) const
 {
 #ifdef UVIM_ENABLE_TERMINAL_COLORS
-    if(!rendersMarkdown() || cursor > line.size())
+    if(!rendersMarkdown() || !editor->lines || cursor > line.size() ||
+       fileRow < 0 || fileRow >= static_cast<int>(editor->lines->size()))
+        return std::nullopt;
+    const auto& lines = *editor->lines;
+
+    const size_t first = line.find_first_not_of(markdownSpace);
+    if(first == line.npos || lineSyntaxContext(fileRow).markupFenceState)
         return std::nullopt;
 
-    const size_t start = line.find_first_not_of(markdownSpace);
-    if(start == line.npos)
-        return std::nullopt;
-
-    const auto item = line.substr(start);
-    const size_t markerLength = markdownListMarkerLength(item);
-    const size_t markerEnd = start + markerLength;
-    if(markerLength == 0 || cursor < markerEnd || markdownRule(item) ||
-       lineSyntaxContext(fileRow).markupFenceState)
-        return std::nullopt;
-
-    size_t content = line.find_first_not_of(markdownSpace, markerEnd);
-    const bool task =
-        content != line.npos && markdownTaskMarker(line.substr(content));
-    if(edit == MarkdownListEdit::Enter)
+    int itemRow = fileRow;
+    auto item = markdownListItem(line);
+    if(!item)
     {
-        if(task)
+        if(!markdownParagraphText(line.substr(first)) ||
+           (edit == MarkdownListEdit::Enter && cursor <= first))
+            return std::nullopt;
+        itemRow = markdownListOwner(lines, fileRow);
+        if(itemRow < 0)
+            return std::nullopt;
+        item = markdownListItem(lines[itemRow]);
+    }
+
+    const std::string_view itemLine = lines[itemRow];
+    const size_t markerLength = item->markerLength;
+    const size_t markerEnd = item->start + markerLength;
+    if(itemRow == fileRow && cursor < markerEnd)
+        return std::nullopt;
+
+    int insertionRow = fileRow + 1;
+    if(edit == MarkdownListEdit::OpenAbove)
+        insertionRow = itemRow;
+    else if(edit == MarkdownListEdit::OpenBelow)
+        insertionRow = markdownListParagraphEnd(lines, itemRow, *item) + 1;
+
+    if(edit == MarkdownListEdit::Enter && itemRow == fileRow)
+    {
+        size_t content = item->content;
+        if(item->task)
         {
             if(cursor < content + 3)
                 return std::nullopt;
             content = line.find_first_not_of(markdownSpace, content + 3);
         }
         if(content == line.npos)
-            return std::string{};
+            return MarkdownListInsert{"", itemRow, insertionRow};
         if(cursor <= content)
             return std::nullopt;
     }
 
-    std::string prefix(line.substr(0, start));
-    const auto marker = item.substr(0, markerLength);
+    std::string prefix(itemLine.substr(0, item->start));
+    const auto marker = itemLine.substr(item->start, markerLength);
     if(markerLength == 1 || edit == MarkdownListEdit::OpenAbove)
         prefix += marker;
     else
@@ -5949,8 +6068,8 @@ std::optional<std::string> SyntaxHighlighter::markdownListContinuation(
         prefix += next;
         prefix += marker.back();
     }
-    prefix += task ? " [ ] " : " ";
-    return prefix;
+    prefix += item->task ? " [ ] " : " ";
+    return MarkdownListInsert{std::move(prefix), itemRow, insertionRow};
 #else
     (void)line;
     (void)fileRow;

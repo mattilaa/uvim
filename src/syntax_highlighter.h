@@ -58,8 +58,14 @@ public:
         OpenAbove,
         OpenBelow,
     };
+    struct MarkdownListInsert
+    {
+        std::string prefix;
+        int itemRow;
+        int insertionRow;
+    };
     // On Enter, an empty prefix ends the list. No value uses the ordinary edit.
-    std::optional<std::string> markdownListContinuation(
+    std::optional<MarkdownListInsert> markdownListContinuation(
         std::string_view line,
         int fileRow,
         size_t cursor,

@@ -673,7 +673,7 @@ TEST(RealModeTransitionsTest, MarkdownNormalOpenCreatesListItemAboveOrBelow)
             Editor editor = Editor::createForTests();
             editor.createNewBuffer();
             set_buffer_filename(editor, "notes.md");
-            *editor.lines = {"Before", item, "After"};
+            *editor.lines = {"Before", item, "# After"};
             *editor.cursorY = 1;
             auto sm = makeMachine(editor, NormalMode{});
             sm.dispatch(key);
@@ -682,9 +682,9 @@ TEST(RealModeTransitionsTest, MarkdownNormalOpenCreatesListItemAboveOrBelow)
             EXPECT_EQ(
                 *editor.lines,
                 (opensBelow
-                     ? std::vector<std::string>{"Before", item, below, "After"}
+                     ? std::vector<std::string>{"Before", item, below, "# After"}
                      : std::vector<
-                           std::string>{"Before", above, item, "After"}));
+                           std::string>{"Before", above, item, "# After"}));
             EXPECT_EQ(*editor.cursorY, opensBelow ? 2 : 1);
             EXPECT_EQ(
                 *editor.cursorX,
@@ -712,6 +712,67 @@ TEST(RealModeTransitionsTest, MarkdownNormalOpenSkipsFencesAndSourceView)
         EXPECT_EQ((*editor.lines)[*editor.cursorY], "  ");
         EXPECT_EQ(*editor.cursorX, 2);
     }
+}
+
+TEST(RealModeTransitionsTest, MarkdownEnterAndTabFollowMultilineListItem)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    set_buffer_filename(editor, "notes.md");
+    *editor
+         .lines = {"  3) [x] Parent", "     wrapped text", "lazy continuation"};
+    *editor.cursorY = 2;
+    *editor.cursorX = static_cast<int>(editor.lines->back().size());
+    auto sm = makeMachine(editor, InsertMode{});
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+    ASSERT_EQ(editor.lines->back(), "  4) [ ] ");
+    sm.dispatch(keyCode(control::ControlKey::TAB));
+    EXPECT_EQ(editor.lines->back(), "     1) [ ] ");
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+    EXPECT_EQ(editor.lines->back(), "");
+}
+
+TEST(RealModeTransitionsTest, MarkdownNormalOpenKeepsWrappedItemTogether)
+{
+    for(const int row : {0, 1, 3})
+    {
+        for(const char key : {'o', 'O'})
+        {
+            Editor editor = Editor::createForTests();
+            editor.createNewBuffer();
+            set_buffer_filename(editor, "notes.md");
+            const std::vector<std::string> original =
+                {"- Parent",
+                 "  Wrapped line",
+                 "",
+                 "  More text",
+                 "",
+                 "Outside"};
+            *editor.lines = original;
+            *editor.cursorY = row;
+            auto sm = makeMachine(editor, NormalMode{});
+            sm.dispatch(key);
+            auto expected = original;
+            const int opened = key == 'O' ? 0 : 4;
+            expected.insert(expected.begin() + opened, "- ");
+            EXPECT_EQ(*editor.lines, expected);
+            EXPECT_EQ(*editor.cursorY, opened);
+            EXPECT_EQ(*editor.cursorX, 2);
+        }
+    }
+}
+
+TEST(RealModeTransitionsTest, MarkdownContinuationStopsAtSeparateParagraph)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    set_buffer_filename(editor, "notes.md");
+    *editor.lines = {"- List", "  Wrapped", "", "Standalone"};
+    *editor.cursorY = 3;
+    *editor.cursorX = static_cast<int>(editor.lines->back().size());
+    auto sm = makeMachine(editor, InsertMode{});
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+    EXPECT_EQ(editor.lines->back(), "");
 }
 #endif
 

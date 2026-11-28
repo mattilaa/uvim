@@ -116,23 +116,29 @@ void Editor::insertNewline()
     std::string& currentLine = (*lines)[*cursorY];
     if(syntaxHighlighter)
     {
-        auto prefix = syntaxHighlighter->markdownListContinuation(
-            currentLine, *cursorY, static_cast<size_t>(*cursorX));
-        if(prefix)
+        auto item = syntaxHighlighter->markdownListContinuation(
+            currentLine,
+            *cursorY,
+            static_cast<size_t>(*cursorX));
+        if(item)
         {
-            if(prefix->empty())
+            auto& prefix = item->prefix;
+            if(prefix.empty())
             {
                 currentLine.clear();
                 *cursorX = 0;
             }
             else
             {
-                const int nextX = static_cast<int>(prefix->size());
-                const auto tail = currentLine.find_first_not_of(" \t", *cursorX);
+                const int nextX = static_cast<int>(prefix.size());
+                const auto tail =
+                    currentLine.find_first_not_of(" \t", *cursorX);
                 if(tail != std::string::npos)
-                    prefix->append(currentLine, tail);
+                    prefix.append(currentLine, tail);
                 currentLine.resize(*cursorX);
-                lines->insert(lines->begin() + *cursorY + 1, std::move(*prefix));
+                lines->insert(
+                    lines->begin() + item->insertionRow,
+                    std::move(prefix));
                 ++*cursorY;
                 *cursorX = nextX;
             }

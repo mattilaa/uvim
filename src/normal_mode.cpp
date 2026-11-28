@@ -25,17 +25,17 @@ void openInsertLine(Editor& editor, bool below)
     {
         const auto& line = (*editor.lines)[row];
         using Edit = SyntaxHighlighter::MarkdownListEdit;
-        auto prefix = editor.syntaxHighlighter->markdownListContinuation(
+        auto item = editor.syntaxHighlighter->markdownListContinuation(
             line,
             row,
             line.size(),
             below ? Edit::OpenBelow : Edit::OpenAbove);
-        if(prefix)
+        if(item)
         {
-            const int newRow = row + (below ? 1 : 0);
-            const int newColumn = static_cast<int>(prefix->size());
+            const int newRow = item->insertionRow;
+            const int newColumn = static_cast<int>(item->prefix.size());
             editor.lines
-                ->insert(editor.lines->begin() + newRow, std::move(*prefix));
+                ->insert(editor.lines->begin() + newRow, std::move(item->prefix));
             *editor.cursorY = newRow;
             *editor.cursorX = newColumn;
             *editor.wantedX = newColumn;

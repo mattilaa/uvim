@@ -206,9 +206,9 @@ void Editor::insertTabImpl()
                 parent,
                 *cursorY - 1,
                 parent.size());
-            if(sibling && !sibling->empty() && line == *sibling)
+            if(sibling && !sibling->prefix.empty() && line == sibling->prefix)
             {
-                line = nestedMarkdownListPrefix(parent, line);
+                line = nestedMarkdownListPrefix((*lines)[sibling->itemRow], line);
                 *cursorX = static_cast<int>(line.size());
                 *dirty = true;
                 if(currentBuffer)

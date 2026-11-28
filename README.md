@@ -973,7 +973,8 @@ Numbered items advance to the next number and new task items start unchecked.
 Press Tab on the new empty item to nest it under the previous item. Press Enter
 on an empty item to end the list and leave a blank line.
 In Normal mode, `o` opens a list item below and `O` opens one above, both at
-the current item's indentation.
+the current item's indentation. These commands also work on continuation lines.
+`o` and `O` open outside the full item so its wrapped text stays together.
 
 Press `<leader>M` (Space, then uppercase `M`) to switch between the rendered
 view and the regular source view. Use `:set markdownrender` to enable it,
