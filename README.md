@@ -471,6 +471,10 @@ and as a non-interactive command-line tool.
 | `basic` | Normal development build when LSP support is not needed | Editor features, browsers, Git, search, formatters, clipboard, assembly docs, auxiliary views, tests, and compile database output | Assembly browser and all language-server clients |
 | `full` | Complete uVim development environment | All editor features, tests, compile database output, and every available LSP client | Sanitizers, debug logging, stripping, and static linking remain opt-in build modes |
 
+The `full` preset is the only preset that includes rendered Markdown by default.
+Use `--enable markdown-render` in a custom build with terminal colors, or pass
+`-DUVIM_ENABLE_MARKDOWN_RENDER=ON` when configuring directly with CMake.
+
 `embedded`, `vi-real`, `vi-min`, and `minimal` select `-Oz`, LTO, dead-code section
 collection, and binary stripping. `basic` and `full` default to Release with
 `-O2`, LTO, and dead-code section collection. Presets are starting points;
@@ -959,10 +963,10 @@ line flags, and `:set` options control the compiled features at runtime.
 
 ### Markdown display
 
-Markdown buffers use a rendered editing view by default in builds with terminal
-colors. It displays unordered lists with bullets, task lists with check marks,
+The `full` build includes the rendered Markdown editing view and enables it by
+default. It displays unordered lists with bullets, task lists with check marks,
 and block quotes with vertical bars. Heading markers are hidden. All headings
-are bold, with white for level one and progressively darker grays for levels
+are bold, with white for level one and progressively deeper blues for levels
 two through six. Body text uses a muted gray. Titles start at the left edge of
 the text area. Lists are indented, with nested items farther in than their parents.
 Numbered lists, emphasis, and code have their own styling. You can edit the

@@ -965,10 +965,12 @@ std::vector<std::string> Editor::getSetCompletionsImpl(std::string_view prefix)
         "set noemitlsp",
         "set emitlsp?",
         "set emitlsp=",
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
         "set markdownrender",
         "set nomarkdownrender",
         "set markdownrender?",
         "set markdownrender=",
+#endif
         "set filebrowser.fuzzy",
         "set nofilebrowser.fuzzy",
         "set filebrowser.fuzzy?",

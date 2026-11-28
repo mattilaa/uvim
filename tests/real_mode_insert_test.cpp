@@ -568,7 +568,7 @@ TEST(RealModeTransitionsTest, EnterContinuesListIndentWithoutAccumulatingIt)
     EXPECT_EQ(*editor.cursorX, 8);
 }
 
-#ifdef UVIM_ENABLE_TERMINAL_COLORS
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
 TEST(RealModeTransitionsTest, MarkdownEnterContinuesListThenLeavesBlankLine)
 {
     for(const auto& [item, marker] :

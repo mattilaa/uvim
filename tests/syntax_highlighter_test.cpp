@@ -10,7 +10,7 @@
 #include <gtest/gtest.h>
 #include <thread>
 
-#ifdef UVIM_ENABLE_TERMINAL_COLORS
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
 TEST(SyntaxHighlighterTest, MarkdownHeadingColorsFollowLevel)
 {
     Editor editor = Editor::createForTests();
@@ -46,15 +46,15 @@ TEST(SyntaxHighlighterTest, MarkdownHeadingColorsFollowLevel)
     EXPECT_TRUE(
         title.ends_with(Terminal::ESC_BOLD_OFF + editor.theme.baseFg()));
     EXPECT_TRUE(render(0).starts_with("\x1b[1;38;2;255;255;255mTitle"));
-    EXPECT_TRUE(render(1).starts_with("\x1b[1;38;2;195;195;195mSection"));
-    EXPECT_TRUE(render(2).starts_with("\x1b[1;38;2;163;163;163mSubsection"));
-    EXPECT_TRUE(render(3).starts_with("\x1b[1;38;2;141;141;141mTopic     "));
-    EXPECT_TRUE(render(4).starts_with("\x1b[1;38;2;124;124;124mSubtopic"));
-    EXPECT_TRUE(render(5).starts_with("\x1b[1;38;2;112;112;112mDetail"));
+    EXPECT_TRUE(render(1).starts_with("\x1b[1;38;2;217;232;255mSection"));
+    EXPECT_TRUE(render(2).starts_with("\x1b[1;38;2;185;215;255mSubsection"));
+    EXPECT_TRUE(render(3).starts_with("\x1b[1;38;2;151;191;248mTopic     "));
+    EXPECT_TRUE(render(4).starts_with("\x1b[1;38;2;121;170;234mSubtopic"));
+    EXPECT_TRUE(render(5).starts_with("\x1b[1;38;2;101;146;218mDetail"));
     EXPECT_TRUE(
         render(5).ends_with(Terminal::ESC_BOLD_OFF + editor.theme.baseFg()));
     EXPECT_NE(render(7).find("# Code"), std::string::npos);
-    EXPECT_TRUE(render(9).starts_with("\x1b[38;2;132;132;132mBody text"));
+    EXPECT_TRUE(render(9).starts_with("\x1b[38;2;122;122;122mBody text"));
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 7, 80), 0);
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 8, 80), 1);
     EXPECT_EQ(editor.bufferDisplayColumn(7, 0, 2, 80), 2);

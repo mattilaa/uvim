@@ -99,6 +99,7 @@ option(UVIM_ENABLE_SYSTEM_CLIPBOARD "Build system clipboard integration hooks" O
 option(UVIM_ENABLE_STRUCT_SIZE_POPUP "Build compiler-based struct/variable size popup support" ON)
 option(UVIM_ENABLE_COLOR_TOOLS "Build ANSI color picker and RGB selector tools" ON)
 option(UVIM_ENABLE_TERMINAL_COLORS "Build ANSI terminal coloring for UI and syntax highlighting" ON)
+option(UVIM_ENABLE_MARKDOWN_RENDER "Build the rendered Markdown editing view" OFF)
 option(UVIM_ENABLE_MODERN_KEYBINDINGS "Build non-vi convenience keybindings such as leader buffer/split shortcuts and Ctrl-Shift-h/j/k/l pane focus" ON)
 option(UVIM_ENABLE_MULTI_PANE_SPLITS "Build nested multi-pane split support instead of the older single split pair" ON)
 option(UVIM_ENABLE_PER_PANE_LSP "Refresh and draw LSP diagnostics/semantic state for each visible split pane" ON)
@@ -139,6 +140,9 @@ if(UVIM_MINIMAL)
     set(UVIM_ENABLE_MULTI_PANE_SPLITS OFF CACHE BOOL "" FORCE)
     set(UVIM_ENABLE_PER_PANE_LSP OFF CACHE BOOL "" FORCE)
     set(UVIM_ENABLE_AUXILIARY_VIEWS OFF CACHE BOOL "" FORCE)
+endif()
+if(NOT UVIM_ENABLE_TERMINAL_COLORS)
+    set(UVIM_ENABLE_MARKDOWN_RENDER OFF)
 endif()
 if(UVIM_ENABLE_DEBUGGER AND NOT UVIM_ENABLE_AUXILIARY_VIEWS)
     message(STATUS "Debugger disabled: UVIM_ENABLE_AUXILIARY_VIEWS is OFF")
@@ -641,6 +645,7 @@ uvim_status_bool("system clipboard" UVIM_ENABLE_SYSTEM_CLIPBOARD)
 uvim_status_bool("struct size popup" UVIM_ENABLE_STRUCT_SIZE_POPUP)
 uvim_status_bool("color tools" UVIM_ENABLE_COLOR_TOOLS)
 uvim_status_bool("terminal colors" UVIM_ENABLE_TERMINAL_COLORS)
+uvim_status_bool("rendered Markdown" UVIM_ENABLE_MARKDOWN_RENDER)
 uvim_status_bool("modern keybindings" UVIM_ENABLE_MODERN_KEYBINDINGS)
 uvim_status_bool("multi-pane splits" UVIM_ENABLE_MULTI_PANE_SPLITS)
 uvim_status_bool("per-pane LSP" UVIM_ENABLE_PER_PANE_LSP)
@@ -921,6 +926,9 @@ endif()
 if(UVIM_ENABLE_TERMINAL_COLORS)
     target_compile_definitions(uvim PRIVATE UVIM_ENABLE_TERMINAL_COLORS=1)
 endif()
+if(UVIM_ENABLE_MARKDOWN_RENDER)
+    target_compile_definitions(uvim PRIVATE UVIM_ENABLE_MARKDOWN_RENDER=1)
+endif()
 if(UVIM_ENABLE_MODERN_KEYBINDINGS)
     target_compile_definitions(uvim PRIVATE UVIM_ENABLE_MODERN_KEYBINDINGS=1)
 endif()
@@ -1187,6 +1195,9 @@ if(UVIM_BUILD_TESTS)
     if(UVIM_ENABLE_TERMINAL_COLORS)
         target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_TERMINAL_COLORS=1)
     endif()
+    if(UVIM_ENABLE_MARKDOWN_RENDER)
+        target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_MARKDOWN_RENDER=1)
+    endif()
     if(UVIM_ENABLE_MODERN_KEYBINDINGS)
         target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_MODERN_KEYBINDINGS=1)
     endif()
@@ -1233,6 +1244,12 @@ if(UVIM_BUILD_TESTS)
             "-DUVIM_CONFIG=$<TARGET_FILE:uvim-config>"
             "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/assembly profiles"
             -P ${CMAKE_SOURCE_DIR}/tests/assembly_build_profiles_test.cmake)
+
+    add_test(NAME markdown_build_profiles
+        COMMAND ${CMAKE_COMMAND}
+            "-DUVIM_CONFIG=$<TARGET_FILE:uvim-config>"
+            "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/markdown profiles"
+            -P ${CMAKE_SOURCE_DIR}/tests/markdown_build_profiles_test.cmake)
 
     # `uvim --version` must print the release version; release tags
     # (vMAJOR.MINOR.PATCH) are checked against it by the release scripts.

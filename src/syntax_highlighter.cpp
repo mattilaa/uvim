@@ -59,6 +59,7 @@ inline bool is_two_char_op(char a, char b) noexcept
 
 namespace
 {
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
 struct MarkdownHeading
 {
     int start = 0;
@@ -75,15 +76,14 @@ struct MarkdownHeading
 
 constexpr std::array<std::string_view, 6> markdownHeadingColors = {
     "\x1b[1;38;2;255;255;255m",
-    "\x1b[1;38;2;195;195;195m",
-    "\x1b[1;38;2;163;163;163m",
-    "\x1b[1;38;2;141;141;141m",
-    "\x1b[1;38;2;124;124;124m",
-    "\x1b[1;38;2;112;112;112m",
+    "\x1b[1;38;2;217;232;255m",
+    "\x1b[1;38;2;185;215;255m",
+    "\x1b[1;38;2;151;191;248m",
+    "\x1b[1;38;2;121;170;234m",
+    "\x1b[1;38;2;101;146;218m",
 };
-constexpr std::string_view markdownBodyColor = "\x1b[38;2;132;132;132m";
+constexpr std::string_view markdownBodyColor = "\x1b[38;2;122;122;122m";
 
-#ifdef UVIM_ENABLE_TERMINAL_COLORS
 constexpr std::string_view markdownSpace = " \t";
 
 bool markdownMarkerBoundary(std::string_view line, size_t end)
@@ -5993,7 +5993,7 @@ SyntaxHighlighter::lineSyntaxContext(int fileRow) const
 
 bool SyntaxHighlighter::rendersMarkdown() const
 {
-#ifdef UVIM_ENABLE_TERMINAL_COLORS
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     return editor && editor->markdownRender &&
            isFileType<FileType::MarkupText>() && !isFileType<FileType::Rdoc>();
 #else
@@ -6005,7 +6005,7 @@ SyntaxHighlighter::MarkdownLineLayout SyntaxHighlighter::markdownLineLayout(
     std::string_view line,
     int fileRow) const
 {
-#ifdef UVIM_ENABLE_TERMINAL_COLORS
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     if(rendersMarkdown())
     {
         const auto layout = markdownLayout(line);
@@ -6027,7 +6027,7 @@ SyntaxHighlighter::markdownListContinuation(
     size_t cursor,
     MarkdownListEdit edit) const
 {
-#ifdef UVIM_ENABLE_TERMINAL_COLORS
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     if(!rendersMarkdown() || !editor->lines || cursor > line.size() ||
        fileRow < 0 || fileRow >= static_cast<int>(editor->lines->size()))
         return std::nullopt;
@@ -6094,7 +6094,7 @@ SyntaxHighlighter::markdownListContinuation(
 std::optional<SyntaxHighlighter::MarkdownListOutdent>
 SyntaxHighlighter::markdownListOutdent(int fileRow, int cursor) const
 {
-#ifdef UVIM_ENABLE_TERMINAL_COLORS
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     if(!rendersMarkdown() || !editor->lines || fileRow < 0 ||
        fileRow >= static_cast<int>(editor->lines->size()) ||
        lineSyntaxContext(fileRow).markupFenceState)
@@ -6229,9 +6229,11 @@ void SyntaxHighlighter::renderLineWithSyntax(
     { return editor->isInVisualBlock(row, col); };
     auto isInSearchMatch = [&](int row, int col)
     { return editor->isInSearchMatch(row, col); };
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     std::vector<std::string_view> markdownGlyphs;
     MarkdownHeading markdownHeading;
-    bool renderMarkdown = false;
+    const bool renderMarkdown = rendersMarkdown();
+#endif
 #ifdef UVIM_ENABLE_TERMINAL_COLORS
     const bool isCppLike = isFileType<FileType::Cpp>() ||
                            isFileType<FileType::Flex>() ||
@@ -6240,7 +6242,7 @@ void SyntaxHighlighter::renderLineWithSyntax(
     auto& [blockCommentState, tomlMultilineState, tomlQuote, markupFenceState, markupFenceChar, inCppMethodContext, inCppFunctionContext, inCppParamListContext] =
         context;
 
-    renderMarkdown = rendersMarkdown();
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     if(renderMarkdown && !markupFenceState)
     {
         const int skip =
@@ -6250,24 +6252,20 @@ void SyntaxHighlighter::renderLineWithSyntax(
     }
     if(renderMarkdown && editor->utf8Mode)
         markdownGlyphs.resize(len);
-    const auto tokens = renderMarkdown ? markdownDisplayTokens(
-                                             *editor,
-                                             line,
-                                             markupFenceState,
-                                             markupFenceChar,
-                                             start,
-                                             markdownGlyphs,
-                                             markdownHeading)
-                                       : tokenizeLine(
-                                             line,
-                                             blockCommentState,
-                                             tomlMultilineState,
-                                             tomlQuote,
-                                             markupFenceState,
-                                             markupFenceChar,
-                                             inCppMethodContext,
-                                             inCppFunctionContext,
-                                             inCppParamListContext);
+#endif
+    const auto tokens = [&]
+    {
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+        if(renderMarkdown)
+            return markdownDisplayTokens(
+                *editor, line, markupFenceState, markupFenceChar,
+                start, markdownGlyphs, markdownHeading);
+#endif
+        return tokenizeLine(
+            line, blockCommentState, tomlMultilineState, tomlQuote,
+            markupFenceState, markupFenceChar, inCppMethodContext,
+            inCppFunctionContext, inCppParamListContext);
+    }();
 
     std::vector<TokenType> charColors(len, TOKEN_NORMAL);
 
@@ -6422,8 +6420,10 @@ void SyntaxHighlighter::renderLineWithSyntax(
     std::vector<TokenType> charColors(len, TOKEN_NORMAL);
 #endif
     TokenType currentColor = TOKEN_NORMAL;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     bool headingStyled = false;
     bool bodyStyled = false;
+#endif
     for(int x = 0; x < len;)
     {
         int col = x + start;
@@ -6435,12 +6435,14 @@ void SyntaxHighlighter::renderLineWithSyntax(
             isInSelection(fileRow, col) || isInVisualBlock(fileRow, col);
         const bool searchMatch = !selected && isInSearchMatch(fileRow, col);
         const bool highlighted = selected || searchMatch;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
         if(highlighted && headingStyled)
         {
             output += Terminal::ESC_BOLD_OFF;
             headingStyled = false;
         }
 
+#endif
         if(selected)
         {
             if(editor->currentMode == VISUAL_BLOCK &&
@@ -6454,6 +6456,7 @@ void SyntaxHighlighter::renderLineWithSyntax(
             output += theme.searchMatch();
         }
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
         if(!highlighted && markdownHeading.level > 0 &&
            col >= markdownHeading.start)
         {
@@ -6472,33 +6475,45 @@ void SyntaxHighlighter::renderLineWithSyntax(
                 currentColor = TOKEN_NORMAL;
             }
         }
-        else if(!highlighted && charColors[x] != currentColor)
+        else
+#endif
+        if(!highlighted && charColors[x] != currentColor)
         {
             currentColor = charColors[x];
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
             bodyStyled = false;
+#endif
             output += getColorCode(currentColor);
         }
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
         // Keep closing markers and markers inside quotes width preserving.
         if(markdownHeading.conceals(col))
             output += ' ';
         else if(!markdownGlyphs.empty() && !markdownGlyphs[x].empty())
             output += markdownGlyphs[x];
         else
+#endif
             output.append(line, col, charLen);
 
         if(highlighted)
         {
             output += theme.reset();
             currentColor = TOKEN_NORMAL;
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
             bodyStyled = false;
+#endif
         }
         x += charLen;
     }
 
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
     if(headingStyled)
         output += Terminal::ESC_BOLD_OFF;
     if(headingStyled || bodyStyled || currentColor != TOKEN_NORMAL)
+#else
+    if(currentColor != TOKEN_NORMAL)
+#endif
     {
         output += theme.baseFg();
     }
