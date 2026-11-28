@@ -968,6 +968,10 @@ the text area. Lists are indented, with nested items farther in than their paren
 Numbered lists, emphasis, and code have their own styling. You can edit the
 original Markdown in place.
 
+In rendered Markdown, Enter continues the current list at the same indentation.
+Numbered items advance to the next number and new task items start unchecked.
+Press Enter on an empty item to end the list and leave a blank line.
+
 Press `<leader>M` (Space, then uppercase `M`) to switch between the rendered
 view and the regular source view. Use `:set markdownrender` to enable it,
 `:set nomarkdownrender` to disable it, or `:set markdownrender?` to check its

@@ -128,6 +128,13 @@ size_t markdownListMarkerLength(std::string_view text)
     return 0;
 }
 
+bool markdownTaskMarker(std::string_view text)
+{
+    const auto marker = text.substr(0, 3);
+    return (marker == "[ ]" || marker == "[x]" || marker == "[X]") &&
+           markdownMarkerBoundary(text, 3);
+}
+
 SyntaxHighlighter::MarkdownLineLayout markdownLayout(std::string_view line)
 {
     const size_t first = line.find_first_not_of(markdownSpace);
@@ -233,8 +240,7 @@ std::vector<Token> markdownDisplayTokens(
         if(pos == line.npos)
             return tokens;
         const auto task = line.substr(pos, 3);
-        if((task == "[ ]" || task == "[x]" || task == "[X]") &&
-           boundary(pos + 3))
+        if(markdownTaskMarker(line.substr(pos)))
         {
             style(editor.markupHeadingToken, pos, pos + 3);
             glyph(pos + 1, task == "[ ]" ? "·" : "✓");
@@ -5887,6 +5893,66 @@ SyntaxHighlighter::MarkdownLineLayout SyntaxHighlighter::markdownLineLayout(
     (void)fileRow;
 #endif
     return {};
+}
+
+std::optional<std::string> SyntaxHighlighter::markdownListContinuation(
+    std::string_view line,
+    int fileRow,
+    size_t cursor) const
+{
+#ifdef UVIM_ENABLE_TERMINAL_COLORS
+    if(!rendersMarkdown() || cursor > line.size())
+        return std::nullopt;
+
+    const size_t start = line.find_first_not_of(markdownSpace);
+    if(start == line.npos)
+        return std::nullopt;
+
+    const auto item = line.substr(start);
+    const size_t markerLength = markdownListMarkerLength(item);
+    const size_t markerEnd = start + markerLength;
+    if(markerLength == 0 || cursor < markerEnd || markdownRule(item) ||
+       lineSyntaxContext(fileRow).markupFenceState)
+        return std::nullopt;
+
+    size_t content = line.find_first_not_of(markdownSpace, markerEnd);
+    const bool task =
+        content != line.npos && markdownTaskMarker(line.substr(content));
+    if(task)
+    {
+        if(cursor < content + 3)
+            return std::nullopt;
+        content = line.find_first_not_of(markdownSpace, content + 3);
+    }
+    if(content == line.npos)
+        return std::string{};
+    if(cursor <= content)
+        return std::nullopt;
+
+    std::string prefix(line.substr(0, start));
+    const auto marker = item.substr(0, markerLength);
+    if(markerLength == 1)
+        prefix += marker;
+    else
+    {
+        // Markdown ordered markers are limited to nine digits.
+        int number = 0;
+        for(char digit : marker.substr(0, markerLength - 1))
+            number = number * 10 + digit - '0';
+        const auto next = std::to_string(std::min(number + 1, 999999999));
+        if(next.size() < markerLength - 1)
+            prefix.append(markerLength - 1 - next.size(), '0');
+        prefix += next;
+        prefix += marker.back();
+    }
+    prefix += task ? " [ ] " : " ";
+    return prefix;
+#else
+    (void)line;
+    (void)fileRow;
+    (void)cursor;
+    return std::nullopt;
+#endif
 }
 
 void SyntaxHighlighter::renderLineWithSyntax(

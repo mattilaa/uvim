@@ -567,6 +567,66 @@ TEST(RealModeTransitionsTest, EnterContinuesListIndentWithoutAccumulatingIt)
     EXPECT_EQ(*editor.cursorX, 8);
 }
 
+#ifdef UVIM_ENABLE_TERMINAL_COLORS
+TEST(RealModeTransitionsTest, MarkdownEnterContinuesListThenLeavesBlankLine)
+{
+    for(const auto& [item, marker] :
+        {std::pair{"- Item", "- "},
+         {"  + Nested", "  + "},
+         {"  9) Numbered", "  10) "},
+         {"* [x] Done", "* [ ] "}})
+    {
+        Editor editor = Editor::createForTests();
+        editor.createNewBuffer();
+        set_buffer_filename(editor, "notes.md");
+        *editor.lines = {item, "Next paragraph"};
+        *editor.cursorX = static_cast<int>((*editor.lines)[0].size());
+        auto sm = makeMachine(editor, InsertMode{});
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        EXPECT_EQ(
+            *editor.lines,
+            (std::vector<std::string>{item, marker, "Next paragraph"}));
+        EXPECT_EQ(*editor.cursorY, 1);
+        EXPECT_EQ(
+            *editor.cursorX,
+            static_cast<int>(std::string_view(marker).size()));
+
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        EXPECT_EQ(
+            *editor.lines,
+            (std::vector<std::string>{item, "", "Next paragraph"}));
+        EXPECT_EQ(*editor.cursorY, 1);
+        EXPECT_EQ(*editor.cursorX, 0);
+    }
+}
+
+TEST(RealModeTransitionsTest, MarkdownEnterSplitsItemAndSkipsLiteralMarkers)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    set_buffer_filename(editor, "notes.md");
+    *editor.lines = {"- One Two", "```", "- Code", "```", "- - -", "- Source"};
+    *editor.cursorX = 5;
+    auto sm = makeMachine(editor, InsertMode{});
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+    ASSERT_EQ((*editor.lines)[0], "- One");
+    ASSERT_EQ((*editor.lines)[1], "- Two");
+    EXPECT_EQ(*editor.cursorX, 2);
+
+    auto enterAtEnd = [&](int row)
+    {
+        *editor.cursorY = row;
+        *editor.cursorX = static_cast<int>((*editor.lines)[row].size());
+        sm.dispatch(keyCode(control::ControlKey::ENTER));
+        EXPECT_EQ((*editor.lines)[row + 1], "");
+    };
+    enterAtEnd(3); // fenced code
+    enterAtEnd(6); // horizontal rule
+    ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
+    enterAtEnd(8);
+}
+#endif
+
 TEST(
     RealModeTransitionsTest,
     ContinuationIndentIgnoresQuotedAndCommentDelimiters)

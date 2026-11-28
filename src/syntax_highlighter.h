@@ -52,6 +52,9 @@ public:
         int listIndent = 0;
     };
     MarkdownLineLayout markdownLineLayout(std::string_view line, int fileRow) const;
+    // An empty prefix ends the list. No value means use the ordinary newline.
+    std::optional<std::string> markdownListContinuation(
+        std::string_view line, int fileRow, size_t cursor) const;
     bool isCppMemberIndexLoaded() const;
     void ensureCppMemberIndexLoaded() const;
 

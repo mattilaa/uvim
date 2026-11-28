@@ -2,6 +2,7 @@
 #include "editor.h"
 #include "enablelog.h"
 #include "process_pipe.h"
+#include "syntax_highlighter.h"
 #include "text_utils.h"
 #include <algorithm>
 #include <cctype>
@@ -112,7 +113,36 @@ void Editor::insertNewline()
         return;
     }
 
-    const std::string& currentLine = (*lines)[*cursorY];
+    std::string& currentLine = (*lines)[*cursorY];
+    if(syntaxHighlighter)
+    {
+        auto prefix = syntaxHighlighter->markdownListContinuation(
+            currentLine, *cursorY, static_cast<size_t>(*cursorX));
+        if(prefix)
+        {
+            if(prefix->empty())
+            {
+                currentLine.clear();
+                *cursorX = 0;
+            }
+            else
+            {
+                const int nextX = static_cast<int>(prefix->size());
+                const auto tail = currentLine.find_first_not_of(" \t", *cursorX);
+                if(tail != std::string::npos)
+                    prefix->append(currentLine, tail);
+                currentLine.resize(*cursorX);
+                lines->insert(lines->begin() + *cursorY + 1, std::move(*prefix));
+                ++*cursorY;
+                *cursorX = nextX;
+            }
+            *dirty = true;
+            if(currentBuffer)
+                currentBuffer->invalidateSyntaxCache();
+            needsFullRedraw = true;
+            return;
+        }
+    }
     auto leading_ws_len = [](const std::string& s) -> size_t
     {
         size_t i = 0;
