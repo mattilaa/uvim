@@ -844,6 +844,9 @@ std::vector<std::string> Editor::getHelpCompletionsImpl(std::string_view prefix)
          "help",
          "keys",
          "palette",
+#ifdef UVIM_ENABLE_MARKDOWN_RENDER
+         "markdown",
+#endif
          "functions"
 #ifdef UVIM_ENABLE_DEBUGGER
          ,
