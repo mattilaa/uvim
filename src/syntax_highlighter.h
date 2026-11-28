@@ -52,9 +52,18 @@ public:
         int listIndent = 0;
     };
     MarkdownLineLayout markdownLineLayout(std::string_view line, int fileRow) const;
-    // An empty prefix ends the list. No value means use the ordinary newline.
+    enum class MarkdownListEdit
+    {
+        Enter,
+        OpenAbove,
+        OpenBelow,
+    };
+    // On Enter, an empty prefix ends the list. No value uses the ordinary edit.
     std::optional<std::string> markdownListContinuation(
-        std::string_view line, int fileRow, size_t cursor) const;
+        std::string_view line,
+        int fileRow,
+        size_t cursor,
+        MarkdownListEdit edit = MarkdownListEdit::Enter) const;
     bool isCppMemberIndexLoaded() const;
     void ensureCppMemberIndexLoaded() const;
 

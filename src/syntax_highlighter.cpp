@@ -5898,7 +5898,8 @@ SyntaxHighlighter::MarkdownLineLayout SyntaxHighlighter::markdownLineLayout(
 std::optional<std::string> SyntaxHighlighter::markdownListContinuation(
     std::string_view line,
     int fileRow,
-    size_t cursor) const
+    size_t cursor,
+    MarkdownListEdit edit) const
 {
 #ifdef UVIM_ENABLE_TERMINAL_COLORS
     if(!rendersMarkdown() || cursor > line.size())
@@ -5918,20 +5919,23 @@ std::optional<std::string> SyntaxHighlighter::markdownListContinuation(
     size_t content = line.find_first_not_of(markdownSpace, markerEnd);
     const bool task =
         content != line.npos && markdownTaskMarker(line.substr(content));
-    if(task)
+    if(edit == MarkdownListEdit::Enter)
     {
-        if(cursor < content + 3)
+        if(task)
+        {
+            if(cursor < content + 3)
+                return std::nullopt;
+            content = line.find_first_not_of(markdownSpace, content + 3);
+        }
+        if(content == line.npos)
+            return std::string{};
+        if(cursor <= content)
             return std::nullopt;
-        content = line.find_first_not_of(markdownSpace, content + 3);
     }
-    if(content == line.npos)
-        return std::string{};
-    if(cursor <= content)
-        return std::nullopt;
 
     std::string prefix(line.substr(0, start));
     const auto marker = item.substr(0, markerLength);
-    if(markerLength == 1)
+    if(markerLength == 1 || edit == MarkdownListEdit::OpenAbove)
         prefix += marker;
     else
     {
@@ -5951,6 +5955,7 @@ std::optional<std::string> SyntaxHighlighter::markdownListContinuation(
     (void)line;
     (void)fileRow;
     (void)cursor;
+    (void)edit;
     return std::nullopt;
 #endif
 }
