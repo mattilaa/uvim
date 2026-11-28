@@ -74,6 +74,14 @@ struct MarkdownHeading
     }
 };
 
+struct MarkdownEmphasisSpan
+{
+    int start;
+    int end;
+    bool bold;
+    bool italic;
+};
+
 constexpr std::array<std::string_view, 6> markdownHeadingColors = {
     "\x1b[1;38;2;255;255;255m",
     "\x1b[1;38;2;217;232;255m",
@@ -83,6 +91,7 @@ constexpr std::array<std::string_view, 6> markdownHeadingColors = {
     "\x1b[1;38;2;101;146;218m",
 };
 constexpr std::string_view markdownBodyColor = "\x1b[38;2;122;122;122m";
+constexpr std::string_view markdownItalicOff = "\x1b[23m";
 
 constexpr std::string_view markdownSpace = " \t";
 
@@ -481,7 +490,8 @@ std::vector<Token> markdownDisplayTokens(
     std::string_view line,
     int visibleStart,
     std::vector<std::string_view>& glyphs,
-    MarkdownHeading& heading)
+    MarkdownHeading& heading,
+    std::vector<MarkdownEmphasisSpan>& emphasisSpans)
 {
     constexpr std::string_view whitespace = " \t";
     size_t pos = line.find_first_not_of(whitespace);
@@ -573,7 +583,7 @@ std::vector<Token> markdownDisplayTokens(
         while(end < line.size() && line[end] == ch)
             ++end;
         const size_t width = end - pos;
-        if(end == line.size() || (ch != '`' && (width > 2 || boundary(end))))
+        if(end == line.size() || (ch != '`' && (width > 3 || boundary(end))))
         {
             pos = end - 1;
             continue;
@@ -587,10 +597,24 @@ std::vector<Token> markdownDisplayTokens(
                (ch != '`' && (line[close - 1] == '\\' ||
                               text_utils::is_space(line[close - 1]))))
                 continue;
-            const auto type = ch == '`'    ? editor.markupCodeToken
-                              : width == 2 ? editor.markupBoldToken
-                                           : editor.markupItalicToken;
-            style(type, pos, close + width);
+            if(ch == '`')
+            {
+                style(editor.markupCodeToken, pos, close + width);
+            }
+            else
+            {
+                const bool bold = width >= 2;
+                const bool italic = width != 2;
+                style(
+                    bold ? editor.markupBoldToken : editor.markupItalicToken,
+                    end,
+                    close);
+                emphasisSpans.push_back(
+                    {static_cast<int>(end),
+                     static_cast<int>(close),
+                     bold,
+                     italic});
+            }
             end = close + width;
             break;
         }
@@ -6500,6 +6524,7 @@ void SyntaxHighlighter::renderLineWithSyntax(
     { return editor->isInSearchMatch(row, col); };
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
     std::vector<std::string_view> markdownGlyphs;
+    std::vector<MarkdownEmphasisSpan> emphasisSpans;
     MarkdownHeading markdownHeading;
     const bool renderMarkdown = rendersMarkdown();
 #endif
@@ -6543,7 +6568,8 @@ void SyntaxHighlighter::renderLineWithSyntax(
                 line,
                 start,
                 markdownGlyphs,
-                markdownHeading);
+                markdownHeading,
+                emphasisSpans);
         }
 #endif
         return tokenizeLine(
@@ -6714,6 +6740,9 @@ void SyntaxHighlighter::renderLineWithSyntax(
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
     bool headingStyled = false;
     bool bodyStyled = false;
+    bool boldStyled = false;
+    bool italicStyled = false;
+    auto emphasis = emphasisSpans.begin();
 #endif
     for(int x = 0; x < len;)
     {
@@ -6727,6 +6756,23 @@ void SyntaxHighlighter::renderLineWithSyntax(
         const bool searchMatch = !selected && isInSearchMatch(fileRow, col);
         const bool highlighted = selected || searchMatch;
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
+        while(emphasis != emphasisSpans.end() && col >= emphasis->end)
+            ++emphasis;
+        const bool useEmphasis = !highlighted &&
+                                 emphasis != emphasisSpans.end() &&
+                                 col >= emphasis->start;
+        const bool bold = useEmphasis && emphasis->bold;
+        const bool italic = useEmphasis && emphasis->italic;
+        if(bold != boldStyled)
+        {
+            output += bold ? Terminal::ESC_BOLD : Terminal::ESC_BOLD_OFF;
+            boldStyled = bold;
+        }
+        if(italic != italicStyled)
+        {
+            output += italic ? Terminal::ESC_ITALIC : markdownItalicOff;
+            italicStyled = italic;
+        }
         if(highlighted && headingStyled)
         {
             output += Terminal::ESC_BOLD_OFF;
@@ -6800,8 +6846,10 @@ void SyntaxHighlighter::renderLineWithSyntax(
     }
 
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
-    if(headingStyled)
+    if(headingStyled || boldStyled)
         output += Terminal::ESC_BOLD_OFF;
+    if(italicStyled)
+        output += markdownItalicOff;
     if(headingStyled || bodyStyled || currentColor != TOKEN_NORMAL)
 #else
     if(currentColor != TOKEN_NORMAL)

@@ -64,6 +64,56 @@ TEST(SyntaxHighlighterTest, MarkdownHeadingColorsFollowLevel)
     EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 7, 80), 7);
 }
 
+TEST(SyntaxHighlighterTest, MarkdownInlineEmphasisUsesFontAndAccentColor)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    *editor.filename = "notes.md";
+    const std::string source =
+        "- **Assembly browser:** *italic* _also italic_ ***both*** `**code**`";
+    *editor.lines = {source};
+    auto render = [&](int start)
+    {
+        std::string output;
+        editor.renderLineWithSyntax(
+            output,
+            source,
+            start,
+            static_cast<int>(source.size()) - start,
+            0);
+        return output;
+    };
+    const std::string bold = Terminal::ESC_BOLD;
+    const std::string italic = Terminal::ESC_ITALIC;
+    const auto strong = editor.theme.syntax(TOKEN_KEYWORD);
+    const auto emphasis = editor.theme.syntax(TOKEN_TYPE);
+    const auto output = render(0);
+    EXPECT_NE(
+        output.find(
+            bold + strong + "Assembly browser:" + Terminal::ESC_BOLD_OFF),
+        std::string::npos);
+    EXPECT_NE(
+        output.find(italic + emphasis + "italic\x1b[23m"),
+        std::string::npos);
+    EXPECT_NE(
+        output.find(italic + emphasis + "also italic\x1b[23m"),
+        std::string::npos);
+    EXPECT_NE(
+        output.find(
+            bold + italic + strong + "both" + Terminal::ESC_BOLD_OFF +
+            "\x1b[23m"),
+        std::string::npos);
+    EXPECT_NE(
+        output.find(editor.theme.syntax(TOKEN_STRING) + "`**code**`"),
+        std::string::npos);
+    EXPECT_TRUE(render(13).starts_with(bold + strong + "browser:"));
+    ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
+    EXPECT_EQ(
+        render(0).find(bold + strong + "Assembly browser:"),
+        std::string::npos);
+    EXPECT_EQ(*editor.lines, std::vector<std::string>{source});
+}
+
 TEST(SyntaxHighlighterTest, MarkdownFencesIndentAndHighlightTheirLanguage)
 {
     Editor editor = Editor::createForTests();
