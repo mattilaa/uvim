@@ -728,8 +728,73 @@ TEST(RealModeTransitionsTest, MarkdownEnterAndTabFollowMultilineListItem)
     ASSERT_EQ(editor.lines->back(), "  4) [ ] ");
     sm.dispatch(keyCode(control::ControlKey::TAB));
     EXPECT_EQ(editor.lines->back(), "     1) [ ] ");
+    sm.dispatch(keyCode(control::ControlKey::SHIFT_TAB));
+    EXPECT_EQ(editor.lines->back(), "  4) [ ] ");
     sm.dispatch(keyCode(control::ControlKey::ENTER));
     EXPECT_EQ(editor.lines->back(), "");
+}
+
+TEST(RealModeTransitionsTest, MarkdownShiftTabOutdentsOneListLevelAtATime)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    set_buffer_filename(editor, "notes.md");
+    *editor.lines =
+        {"8. Parent",
+         "   - Child",
+         "     + [x] Grandchild",
+         "     wrapped text",
+         "     + [ ] "};
+    *editor.cursorY = 4;
+    *editor.cursorX = static_cast<int>(editor.lines->back().size());
+    auto sm = makeMachine(editor, InsertMode{});
+    const int shiftTab = keyCode(control::ControlKey::SHIFT_TAB);
+    sm.dispatch(shiftTab);
+    EXPECT_EQ(editor.lines->back(), "   - ");
+    EXPECT_EQ(*editor.cursorX, 5);
+    sm.dispatch(shiftTab);
+    EXPECT_EQ(editor.lines->back(), "9. ");
+    EXPECT_EQ(*editor.cursorX, 3);
+    sm.dispatch(shiftTab);
+    EXPECT_EQ(editor.lines->back(), "9. ");
+    EXPECT_EQ(*editor.cursorY, 4);
+}
+
+TEST(RealModeTransitionsTest, MarkdownShiftTabMovesWrappedItemAndChildren)
+{
+    for(const bool normal : {false, true})
+    {
+        Editor editor = Editor::createForTests();
+        editor.createNewBuffer();
+        set_buffer_filename(editor, "notes.md");
+        *editor.lines =
+            {"- Parent",
+             "  - Child",
+             "    wrapped text",
+             "    - Grandchild",
+             "      grandchild text",
+             "- Sibling"};
+        *editor.cursorY = 2;
+        *editor.cursorX = normal ? 8 : 0;
+        auto sm = makeMachine(editor, InsertMode{});
+        if(normal)
+            sm.dispatch(keyCode(control::ControlKey::ESC));
+        const int cursor = *editor.cursorX;
+
+        sm.dispatch(keyCode(control::ControlKey::SHIFT_TAB));
+        EXPECT_EQ(
+            *editor.lines,
+            (std::vector<std::string>{
+                "- Parent",
+                "- Child",
+                "  wrapped text",
+                "  - Grandchild",
+                "    grandchild text",
+                "- Sibling"}));
+        EXPECT_EQ(*editor.cursorY, 2);
+        EXPECT_EQ(*editor.cursorX, std::max(0, cursor - 2));
+        EXPECT_STREQ(sm.currentStateName(), normal ? "NORMAL" : "INSERT");
+    }
 }
 
 TEST(RealModeTransitionsTest, MarkdownNormalOpenKeepsWrappedItemTogether)

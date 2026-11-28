@@ -224,6 +224,42 @@ void Editor::insertTabImpl()
     }
 }
 
+bool Editor::outdentMarkdownListItem()
+{
+    if(!syntaxHighlighter || !cursorX || !cursorY || !lines)
+        return false;
+    auto change = syntaxHighlighter->markdownListOutdent(*cursorY, *cursorX);
+    if(!change)
+        return false;
+    if(change->lines.empty())
+        return true;
+
+    const bool normal = currentMode == NORMAL;
+    if(normal)
+    {
+        beginChangeRecording(1);
+        recordChangeKey(keyCode(control::ControlKey::SHIFT_TAB));
+    }
+    std::move(
+        change->lines.begin(),
+        change->lines.end(),
+        lines->begin() + change->firstRow);
+    *cursorX = change->cursorColumn;
+    *wantedX = *cursorX;
+    *dirty = true;
+    if(normal)
+    {
+        saveState();
+        commitChangeRecording();
+    }
+    else if(currentBuffer)
+    {
+        currentBuffer->invalidateSyntaxCache();
+    }
+    needsFullRedraw = true;
+    return true;
+}
+
 void Editor::toggleCaseImpl()
 {
     if(*cursorY >= (int)lines->size())

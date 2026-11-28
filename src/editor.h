@@ -1006,6 +1006,7 @@ public:
 
     // Extended editing commands (for mode handlers)
     void insertTab();
+    bool outdentMarkdownListItem();
     void toggleCase();
     void joinLines();
     bool moveLineBlock(int startY, int endY, int delta);

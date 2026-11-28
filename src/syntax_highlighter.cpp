@@ -179,6 +179,31 @@ std::optional<MarkdownListItem> markdownListItem(std::string_view line)
         task};
 }
 
+std::string markdownNewItemPrefix(
+    std::string_view itemLine,
+    const MarkdownListItem& item,
+    bool advanceNumber)
+{
+    std::string prefix(itemLine.substr(0, item.start));
+    const auto marker = itemLine.substr(item.start, item.markerLength);
+    if(item.markerLength == 1 || !advanceNumber)
+        prefix += marker;
+    else
+    {
+        // Markdown ordered markers are limited to nine digits.
+        int number = 0;
+        for(char digit : marker.substr(0, item.markerLength - 1))
+            number = number * 10 + digit - '0';
+        const auto next = std::to_string(std::min(number + 1, 999999999));
+        if(next.size() < item.markerLength - 1)
+            prefix.append(item.markerLength - 1 - next.size(), '0');
+        prefix += next;
+        prefix += marker.back();
+    }
+    prefix += item.task ? " [ ] " : " ";
+    return prefix;
+}
+
 bool markdownParagraphText(std::string_view text)
 {
     return !markdownHeadingLevel(text) && !markdownRule(text) &&
@@ -6052,29 +6077,137 @@ SyntaxHighlighter::markdownListContinuation(
             return std::nullopt;
     }
 
-    std::string prefix(itemLine.substr(0, item->start));
-    const auto marker = itemLine.substr(item->start, markerLength);
-    if(markerLength == 1 || edit == MarkdownListEdit::OpenAbove)
-        prefix += marker;
-    else
-    {
-        // Markdown ordered markers are limited to nine digits.
-        int number = 0;
-        for(char digit : marker.substr(0, markerLength - 1))
-            number = number * 10 + digit - '0';
-        const auto next = std::to_string(std::min(number + 1, 999999999));
-        if(next.size() < markerLength - 1)
-            prefix.append(markerLength - 1 - next.size(), '0');
-        prefix += next;
-        prefix += marker.back();
-    }
-    prefix += item->task ? " [ ] " : " ";
+    auto prefix = markdownNewItemPrefix(
+        itemLine,
+        *item,
+        edit != MarkdownListEdit::OpenAbove);
     return MarkdownListInsert{std::move(prefix), itemRow, insertionRow};
 #else
     (void)line;
     (void)fileRow;
     (void)cursor;
     (void)edit;
+    return std::nullopt;
+#endif
+}
+
+std::optional<SyntaxHighlighter::MarkdownListOutdent>
+SyntaxHighlighter::markdownListOutdent(int fileRow, int cursor) const
+{
+#ifdef UVIM_ENABLE_TERMINAL_COLORS
+    if(!rendersMarkdown() || !editor->lines || fileRow < 0 ||
+       fileRow >= static_cast<int>(editor->lines->size()) ||
+       lineSyntaxContext(fileRow).markupFenceState)
+        return std::nullopt;
+
+    const auto& lines = *editor->lines;
+    int itemRow = fileRow;
+    auto item = markdownListItem(lines[itemRow]);
+    if(!item)
+    {
+        itemRow = markdownListOwner(lines, fileRow);
+        if(itemRow < 0)
+            return std::nullopt;
+        item = markdownListItem(lines[itemRow]);
+    }
+
+    const std::string_view line = lines[itemRow];
+    const int indent = markdownIndentColumns(line.substr(0, item->start));
+    for(int row = itemRow - 1; indent > 0 && row >= 0; --row)
+    {
+        const std::string_view previous = lines[row];
+        const size_t start = previous.find_first_not_of(markdownSpace);
+        if(start == previous.npos)
+            continue;
+        const int column = markdownIndentColumns(previous.substr(0, start));
+        if(const auto parent = markdownListItem(previous))
+        {
+            if(column >= indent)
+                continue;
+            if(parent->contentColumn > indent)
+                break;
+
+            MarkdownListOutdent
+                change{.firstRow = itemRow, .cursorColumn = cursor};
+            const size_t content =
+                item->task
+                    ? line.find_first_not_of(markdownSpace, item->content + 3)
+                    : item->content;
+            int end = markdownListParagraphEnd(lines, itemRow, *item);
+            // Include indented child items and blocks so their nesting relative
+            // to this item stays intact. Leave the next sibling in place.
+            for(int next = end + 1; next < static_cast<int>(lines.size());
+                ++next)
+            {
+                const std::string_view child = lines[next];
+                const size_t first = child.find_first_not_of(markdownSpace);
+                if(first == child.npos)
+                    continue;
+                if(markdownIndentColumns(child.substr(0, first)) <
+                   item->contentColumn)
+                    break;
+                const auto childItem = markdownListItem(child);
+                end = childItem
+                          ? markdownListParagraphEnd(lines, next, *childItem)
+                          : next;
+                next = end;
+            }
+
+            if(content == line.npos && end == itemRow && fileRow == itemRow)
+            {
+                // Keep the previous Insert-mode behavior for a fresh marker.
+                auto prefix = markdownNewItemPrefix(previous, *parent, true);
+                change.cursorColumn =
+                    cursor == static_cast<int>(line.size())
+                        ? static_cast<int>(prefix.size())
+                        : std::clamp(
+                              cursor - (indent - column),
+                              0,
+                              static_cast<int>(prefix.size()) - 1);
+                change.lines.push_back(std::move(prefix));
+                return change;
+            }
+
+            const int remove = indent - column;
+            for(int affected = itemRow; affected <= end; ++affected)
+            {
+                const std::string_view source = lines[affected];
+                const size_t first = source.find_first_not_of(markdownSpace);
+                if(first == source.npos)
+                {
+                    change.lines.emplace_back(source);
+                    continue;
+                }
+                const int newIndent = std::max(
+                    0,
+                    markdownIndentColumns(source.substr(0, first)) - remove);
+                std::string shifted(newIndent, ' ');
+                shifted += source.substr(first);
+                if(affected == fileRow)
+                {
+                    const int offset = cursor - static_cast<int>(first);
+                    change.cursorColumn = std::max(0, newIndent + offset);
+                }
+                change.lines.push_back(std::move(shifted));
+            }
+            return change;
+        }
+        if(!markdownParagraphText(previous.substr(start)))
+            break;
+        if(column < indent)
+        {
+            // Follow a wrapped paragraph back to its marker if it has one.
+            const int owner = markdownListOwner(lines, row);
+            if(owner < 0)
+                break;
+            row = owner + 1;
+        }
+    }
+    // The outermost item is already as far left as it can go.
+    return MarkdownListOutdent{};
+#else
+    (void)fileRow;
+    (void)cursor;
     return std::nullopt;
 #endif
 }

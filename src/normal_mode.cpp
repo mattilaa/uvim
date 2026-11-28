@@ -630,6 +630,12 @@ std::optional<ModeState> NormalMode::handle(
         ctx.repeatCount = 0;
         return InsertMode{};
     }
+    if(c == keyCode(control::ControlKey::SHIFT_TAB) &&
+       ed->outdentMarkdownListItem())
+    {
+        ctx.repeatCount = 0;
+        return std::nullopt;
+    }
     if(c == keyCode(typed::TypedKey::KEY_O))
     {
         ed->beginChangeRecording(count);

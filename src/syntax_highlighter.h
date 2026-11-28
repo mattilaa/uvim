@@ -70,6 +70,14 @@ public:
         int fileRow,
         size_t cursor,
         MarkdownListEdit edit = MarkdownListEdit::Enter) const;
+    struct MarkdownListOutdent
+    {
+        int firstRow = 0;
+        int cursorColumn = 0;
+        std::vector<std::string> lines;
+    };
+    std::optional<MarkdownListOutdent> markdownListOutdent(
+        int fileRow, int cursor) const;
     bool isCppMemberIndexLoaded() const;
     void ensureCppMemberIndexLoaded() const;
 

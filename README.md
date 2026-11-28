@@ -970,8 +970,10 @@ original Markdown in place.
 
 In rendered Markdown, Enter continues the current list at the same indentation.
 Numbered items advance to the next number and new task items start unchecked.
-Press Tab on the new empty item to nest it under the previous item. Press Enter
-on an empty item to end the list and leave a blank line.
+Press Tab on the new empty item to nest it under the previous item. In Insert
+or Normal mode, Shift+Tab moves a nested item back one level, taking its
+continuation lines and child items with it. Press Enter on an empty item to end
+the list and leave a blank line.
 In Normal mode, `o` opens a list item below and `O` opens one above, both at
 the current item's indentation. These commands also work on continuation lines.
 `o` and `O` open outside the full item so its wrapped text stays together.
