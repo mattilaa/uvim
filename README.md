@@ -972,8 +972,8 @@ the text area. Lists are indented, with nested items farther in than their paren
 Numbered lists have their own styling. Use `**bold**`, `*italic*`, or
 `***bold italic***` for inline emphasis with an accent color. The delimiters
 around bold text are hidden in the rendered view. Fenced code blocks are
-indented and use syntax colors for supported language tags, such as `sh`,
-`python`, or `cpp`. Untagged and unknown-language blocks use plain code styling.
+indented with the fence lines hidden. Tags such as `sh`, `python`, and `cpp`
+select syntax colors. Untagged blocks and unknown tags use plain code styling.
 You can edit the original Markdown in place.
 
 In rendered Markdown, Enter continues the current list at the same indentation.

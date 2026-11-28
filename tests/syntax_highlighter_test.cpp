@@ -171,6 +171,10 @@ TEST(SyntaxHighlighterTest, MarkdownFencesIndentAndHighlightTheirLanguage)
             row);
         return output;
     };
+    EXPECT_TRUE(render(0).empty());
+    EXPECT_TRUE(render(5).empty());
+    EXPECT_TRUE(render(6).empty());
+    EXPECT_NE(render(3).find("```"), std::string::npos);
     const auto shellCommand = render(1);
     EXPECT_TRUE(shellCommand.starts_with(
         editor.theme.syntax(TOKEN_FUNCTION) + "scripts/release.sh"));
@@ -194,9 +198,12 @@ TEST(SyntaxHighlighterTest, MarkdownFencesIndentAndHighlightTheirLanguage)
     EXPECT_NE(render(16).find("Heading"), std::string::npos);
     EXPECT_EQ(render(16).find('#'), std::string::npos);
     EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 0, 80), 4);
-    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 0, 80), 0);
+    EXPECT_EQ(editor.bufferDisplayColumn(5, 0, 3, 80), 0);
     ASSERT_TRUE(editor.handleSetCommand("set nomarkdownrender"));
     EXPECT_EQ(editor.bufferDisplayColumn(1, 0, 0, 80), 0);
+    const auto sourceFence = render(0);
+    EXPECT_EQ(std::count(sourceFence.begin(), sourceFence.end(), '`'), 4);
+    EXPECT_NE(sourceFence.find("sh"), std::string::npos);
 }
 
 TEST(SyntaxHighlighterTest, MarkdownRenderingTogglesWithoutChangingSource)

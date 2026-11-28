@@ -13,18 +13,24 @@ current setting. The rendered view keeps the Markdown source editable.
 Headings are bold, from white for `#` to deeper blue for `######`. The view
 hides heading markers and the delimiters around `**bold**` and `__bold__`.
 It displays `*italic*` and `_italic_` in italics, and `***both***` in bold
-italic. Code spans keep their literal content. Fenced blocks are indented
-and highlighted according to supported language tags. Untagged blocks and
-unknown tags use plain code styling.
+italic. Code spans keep their literal content. Fenced blocks are indented,
+with hidden fence markers and colors for supported language tags. Untagged
+blocks and unknown tags use plain code styling.
 
-````markdown
-- **Release checks:** Review the notes before publishing.
+## Try shell highlighting
 
-  ```sh
-  scripts/release.sh --check-notes  # Use the version in version.txt
-  scripts/release.sh --check-notes 0.3.3
-  ```
-````
+Open this page in uVim with rendered Markdown enabled. The `sh` tag tells
+uVim to highlight the command names, options, and comments as shell syntax.
+
+```sh
+scripts/release.sh --bump            # shows the current version and the
+                                     # latest release, asks for the new one
+scripts/release.sh --bump minor      # or major / patch / 0.4.0
+scripts/release.sh --check-notes     # release notes done for this version?
+scripts/release.sh --publish         # tag and publish the GitHub release
+```
+
+## List shortcuts
 
 | Key | Behavior in a rendered Markdown list |
 | --- | --- |

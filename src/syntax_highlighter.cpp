@@ -98,7 +98,6 @@ constexpr std::string_view markdownSpace = " \t";
 
 struct MarkdownFenceDelimiter
 {
-    size_t start;
     size_t length;
     char marker;
     std::string_view info;
@@ -115,7 +114,7 @@ std::optional<MarkdownFenceDelimiter> markdownFenceDelimiter(
         std::min(line.find_first_not_of(marker, start), line.size());
     if(end - start < 3)
         return std::nullopt;
-    return MarkdownFenceDelimiter{start, end - start, marker, line.substr(end)};
+    return MarkdownFenceDelimiter{end - start, marker, line.substr(end)};
 }
 
 bool markdownOpensFence(const MarkdownFenceDelimiter& delimiter)
@@ -132,6 +131,13 @@ bool markdownClosesFence(
            delimiter.length >= fence.length &&
            delimiter.info.find_first_not_of(markdownSpace) ==
                delimiter.info.npos;
+}
+
+bool isMarkdownFenceRow(std::string_view line, const MarkdownFenceState& fence)
+{
+    const auto delimiter = markdownFenceDelimiter(line);
+    return delimiter && (fence.marker ? markdownClosesFence(*delimiter, fence)
+                                      : markdownOpensFence(*delimiter));
 }
 
 std::optional<FileType> markdownFenceLanguage(std::string_view info)
@@ -6340,20 +6346,13 @@ SyntaxHighlighter::MarkdownLineLayout SyntaxHighlighter::markdownLineLayout(
     if(rendersMarkdown())
     {
         const auto fence = lineSyntaxContext(fileRow).markdownFence;
+        if(isMarkdownFenceRow(line, fence))
+            return {.hiddenPrefix = static_cast<int>(line.size())};
         if(fence.marker)
-        {
-            const auto delimiter = markdownFenceDelimiter(line);
-            return delimiter && markdownClosesFence(*delimiter, fence)
-                       ? MarkdownLineLayout{}
-                       : MarkdownLineLayout{.displayIndent = 4};
-        }
+            return {.displayIndent = 4};
         auto layout = markdownLayout(line);
         if(line.find("**") == line.npos && line.find("__") == line.npos)
             return layout;
-        if(const auto delimiter = markdownFenceDelimiter(line);
-           delimiter && markdownOpensFence(*delimiter))
-            return layout;
-
         forMarkdownInlineSpans(
             line,
             markdownInlineStart(line),
@@ -6630,6 +6629,8 @@ void SyntaxHighlighter::renderLineWithSyntax(
 
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
     auto& fence = context.markdownFence;
+    if(renderMarkdown && isMarkdownFenceRow(line, fence))
+        return;
     const bool inCode = renderMarkdown && fence.marker;
     if(renderMarkdown && !inCode)
     {
@@ -6646,13 +6647,6 @@ void SyntaxHighlighter::renderLineWithSyntax(
 #ifdef UVIM_ENABLE_MARKDOWN_RENDER
         if(renderMarkdown)
         {
-            if(const auto delimiter = markdownFenceDelimiter(line);
-               delimiter && (inCode ? markdownClosesFence(*delimiter, fence)
-                                    : markdownOpensFence(*delimiter)))
-                return std::vector<Token>{
-                    {editor->markupFenceToken,
-                     static_cast<int>(delimiter->start),
-                     static_cast<int>(line.size() - delimiter->start)}};
             if(inCode)
                 return tokenizeMarkdownCode(line, fence);
             return markdownDisplayTokens(
