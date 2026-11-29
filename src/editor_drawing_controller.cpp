@@ -66,6 +66,13 @@ void EditorDrawingController::refreshScreen()
 {
     editor.modeController->syncModeFromStateMachine();
 
+    if(editor.isHexBuffer() &&
+       (editor.currentMode == NORMAL || editor.currentMode == COMMAND))
+    {
+        editor.drawHexBuffer();
+        return;
+    }
+
     if(editor.diagnosticPopupActive &&
        (*editor.cursorY != editor.diagnosticPopupCursorY ||
         *editor.cursorX != editor.diagnosticPopupCursorX))

@@ -32,8 +32,10 @@ bool WriteAsCommand::execute(Editor& editor, const CommandRequest& request)
 {
     if(request.text.rfind("w ", 0) != 0)
         return false;
+    const std::string previous = *editor.filename;
     *editor.filename = request.text.substr(2);
-    editor.saveFile();
+    if(!editor.saveFile())
+        *editor.filename = previous;
     return true;
 }
 } // namespace command::execution

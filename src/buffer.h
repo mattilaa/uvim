@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hex_buffer.h"
 #include "syntax_state.h"
 #include "token_type.h"
 #include <chrono>
@@ -13,6 +14,7 @@
 struct Buffer
 {
     std::vector<std::string> lines;
+    std::optional<HexBuffer> hex;
     std::string filename;
     bool dirty = false;
     std::filesystem::file_time_type lastModificationTime{};
@@ -72,6 +74,8 @@ struct Buffer
 
     bool matchesSavedContent() const
     {
+        if(hex)
+            return !hex->isDirty();
         if(savedUndoIndex >= 0 &&
            savedUndoIndex < static_cast<int>(undoStack.size()) &&
            undoStack[savedUndoIndex].lines == lines)
@@ -83,6 +87,11 @@ struct Buffer
 
     void reconcileDirtyWithSavedContent()
     {
+        if(hex)
+        {
+            dirty = hex->isDirty();
+            return;
+        }
         const bool hasSavedUndoState =
             savedUndoIndex >= 0 &&
             savedUndoIndex < static_cast<int>(undoStack.size());

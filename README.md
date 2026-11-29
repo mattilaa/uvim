@@ -101,6 +101,7 @@ Other integrations use the same approach where appropriate:
 - [LSP flags](#lsp-flags)
 - [Dependencies](#dependencies-os-specific)
 - [Command palette](#command-palette)
+- [Hex editor](#hex-editor)
 - [File browser](#file-browser)
 - [`:run` output view](#run-output-view)
 - [Tab bar and buffer management](#tab-bar--buffer-management)
@@ -1660,6 +1661,31 @@ actions come all other `:` commands, titled by what they do.
 
 The palette follows the picker settings (`:set picker.width=`,
 `picker.height=`, `pickerstyle=`). See `:help palette`.
+
+## Hex editor
+
+Run `uvim --binary file.bin` (`-b` and `--hex` are aliases), or type
+`:hex` in uVim to open the current file as raw bytes. Save any pending text
+edits before switching that buffer to hex. Use `:hex file.bin` to open another
+file directly in hex.
+
+Each row shows a hexadecimal offset, space-separated bytes, and an ASCII
+column on the right between vertical bars. Printable ASCII appears as-is.
+Control bytes and bytes outside ASCII appear as dots.
+
+| Key | Action |
+| --- | --- |
+| Arrows, `h` `j` `k` `l` | Move between bytes |
+| `Tab` | Switch between hex and ASCII input |
+| `r` | Replace bytes starting at the cursor |
+| `i` / `A` | Insert at the cursor / append at the end |
+| `Esc` | Finish editing |
+| `x` | Delete the current byte |
+| `u` / `Ctrl-R` | Undo / redo a byte edit |
+| `:w` / `:wq` | Save / save and quit |
+
+In hex input, type two digits per byte. In ASCII input, type one printable
+character per byte. Saving writes the bytes exactly as shown in the hex column.
 
 ## File browser
 

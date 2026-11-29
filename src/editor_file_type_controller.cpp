@@ -41,6 +41,8 @@ size_t EditorFileTypeController::fileTypeProbeHash() const
 
 bool EditorFileTypeController::isFileType(FileType type) const
 {
+    if(editor.isHexBuffer())
+        return false;
     std::string_view pathSv;
     if(editor.filename && !editor.filename->empty())
         pathSv = *editor.filename;

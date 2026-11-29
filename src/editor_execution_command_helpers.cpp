@@ -37,6 +37,7 @@ bool saveAllBuffers(Editor& editor, bool forceExit)
 {
     int savedCount = 0;
     int skippedNoName = 0;
+    int failedCount = 0;
     int currentBuf = editor.currentBufferIndex;
 
     for(size_t i = 0; i < editor.buffers.size(); i++)
@@ -50,24 +51,25 @@ bool saveAllBuffers(Editor& editor, bool forceExit)
             continue;
         }
         editor.switchToBuffer((int)i);
-        editor.saveFile();
-        savedCount++;
+        if(editor.saveFile())
+            savedCount++;
+        else
+            failedCount++;
     }
 
     editor.switchToBuffer(currentBuf);
 
     if(!forceExit)
     {
+        std::string message = "Saved " + std::to_string(savedCount) + " buffer(s)";
         if(skippedNoName > 0)
-            editor.setStatusMessage(
-                "Saved " + std::to_string(savedCount) + " buffer(s), " +
-                std::to_string(skippedNoName) + " unnamed");
-        else
-            editor.setStatusMessage(
-                "Saved " + std::to_string(savedCount) + " buffer(s)");
+            message += ", " + std::to_string(skippedNoName) + " unnamed";
+        if(failedCount > 0)
+            message += ", " + std::to_string(failedCount) + " write error(s)";
+        editor.setStatusMessage(message);
     }
 
-    return skippedNoName == 0;
+    return skippedNoName == 0 && failedCount == 0;
 }
 
 bool openEditTarget(Editor& editor, std::string path)

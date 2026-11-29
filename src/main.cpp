@@ -918,6 +918,7 @@ namespace cli
 {
 constexpr std::string_view kHelp = "--help";
 constexpr std::string_view kVersion = "--version";
+constexpr std::string_view kBinary = "--binary";
 constexpr std::string_view kConfig = "--config";
 constexpr std::string_view kInitConfig = "--init-config";
 constexpr std::string_view kClangd = "--clangd";
@@ -966,9 +967,10 @@ struct HelpRow
     std::string_view description;
 };
 
-constexpr std::array<HelpRow, 2> kHelpGeneral = {{
+constexpr std::array<HelpRow, 3> kHelpGeneral = {{
     {kHelp, "Show this help and exit"},
     {kVersion, "Show version and exit"},
+    {"-b, --binary, --hex", "Open files in the hex editor"},
 }};
 
 constexpr std::array<HelpRow, 3> kHelpConfig = {{
@@ -1069,6 +1071,7 @@ struct Options
 {
     bool showHelp = false;
     bool showVersion = false;
+    bool binary = false;
     bool initConfig = false;
     bool logColors = false;
     bool mlangEnableLog = false;
@@ -1247,6 +1250,12 @@ public:
             if(parse_options && a == "--")
             {
                 parse_options = false;
+                continue;
+            }
+
+            if(parse_options && (a == "-b" || a == kBinary || a == "--hex"))
+            {
+                opts.binary = true;
                 continue;
             }
 
@@ -2234,6 +2243,17 @@ int main(int argc, char* argv[])
         return 0;
     }
 
+    if(opts.binary)
+    {
+        if(opts.args.empty())
+            die("--binary requires a file");
+        for(const auto& path : opts.args)
+        {
+            if(!is_regular_file(path))
+                die("not a regular file", path);
+        }
+    }
+
     if(opts.initConfig)
     {
         std::string path = opts.initConfigPath.empty()
@@ -2388,7 +2408,7 @@ int main(int argc, char* argv[])
     if(!opts.args.empty())
     {
         // If first argument is a directory, open file browser when compiled in.
-        if(is_directory(opts.args[0]))
+        if(!opts.binary && is_directory(opts.args[0]))
         {
 #ifdef UVIM_ENABLE_BROWSER_TOOLS
             editor.openFileBrowser(opts.args[0]);
@@ -2399,7 +2419,7 @@ int main(int argc, char* argv[])
             // Open all files as separate buffers
             for(const auto& f : opts.args)
             {
-                editor.openFile(f);
+                editor.openFile(f, !opts.binary, opts.binary);
             }
         }
     }

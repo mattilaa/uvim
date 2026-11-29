@@ -1,0 +1,414 @@
+#include "editor.h"
+#include "editor_drawing_controller.h"
+#include "os_compat.h"
+#include "terminal.h"
+
+#include <algorithm>
+#include <charconv>
+#include <fstream>
+#include <limits>
+
+namespace
+{
+constexpr std::string_view digits = "0123456789ABCDEF";
+
+std::string hexOffset(std::size_t offset, std::size_t minWidth = 8)
+{
+    char buffer[sizeof(offset) * 2];
+    const auto result =
+        std::to_chars(buffer, buffer + sizeof(buffer), offset, 16);
+    std::string text(buffer, result.ptr);
+    for(char& digit : text)
+        if(digit >= 'a')
+            digit -= 'a' - 'A';
+    if(text.size() < minWidth)
+        text.insert(0, minWidth - text.size(), '0');
+    return text;
+}
+
+int hexDigit(int key)
+{
+    if(key >= '0' && key <= '9')
+        return key - '0';
+    if(key >= 'a' && key <= 'f')
+        return key - 'a' + 10;
+    if(key >= 'A' && key <= 'F')
+        return key - 'A' + 10;
+    return -1;
+}
+
+bool isPrintableAscii(int byte)
+{
+    return byte >= 0x20 && byte <= 0x7e;
+}
+
+struct HexLayout
+{
+    std::size_t offsetWidth;
+    std::size_t bytesPerRow;
+
+    std::size_t hexStart() const
+    {
+        return offsetWidth + 2;
+    }
+
+    std::size_t asciiStart() const
+    {
+        return hexStart() + bytesPerRow * 3 + 2;
+    }
+};
+
+HexLayout layoutFor(int columns, std::size_t size)
+{
+    const int offsetWidth = static_cast<int>(hexOffset(size).size());
+    // Each byte takes two digits, a space and one ASCII cell.
+    const int count = std::clamp((columns - offsetWidth - 5) / 4, 1, 16);
+    return {
+        static_cast<std::size_t>(offsetWidth),
+        static_cast<std::size_t>(count)};
+}
+
+std::size_t lastOffset(const HexBuffer& hex)
+{
+    if(hex.bytes.empty() || hex.input != HexBuffer::Input::Navigate)
+        return hex.bytes.size();
+    return hex.bytes.size() - 1;
+}
+} // namespace
+
+void HexBuffer::apply(
+    std::size_t offset,
+    std::optional<char> from,
+    std::optional<char> to)
+{
+    if(to)
+        bytes.replace(offset, from ? 1 : 0, 1, *to);
+    else
+        bytes.erase(offset, 1);
+}
+
+void HexBuffer::record(Edit change)
+{
+    if(change.before == change.after)
+        return;
+    history.resize(historyPosition);
+    if(savedPosition && *savedPosition > historyPosition)
+        savedPosition.reset();
+    history.push_back(change);
+    apply(change.offset, change.before, change.after);
+    ++historyPosition;
+}
+
+void HexBuffer::undo()
+{
+    if(historyPosition == 0)
+        return;
+    const Edit& change = history[--historyPosition];
+    apply(change.offset, change.after, change.before);
+    cursor = change.offset;
+}
+
+void HexBuffer::redo()
+{
+    if(historyPosition == history.size())
+        return;
+    const Edit& change = history[historyPosition++];
+    apply(change.offset, change.before, change.after);
+    cursor = change.offset;
+}
+
+std::optional<HexBuffer> HexBuffer::read(const std::filesystem::path& path)
+{
+    std::error_code ec;
+    if(!std::filesystem::is_regular_file(path, ec))
+        return std::nullopt;
+    std::ifstream file(path, std::ios::binary);
+    if(!file)
+        return std::nullopt;
+
+    HexBuffer hex;
+    char chunk[65536];
+    do
+    {
+        file.read(chunk, sizeof(chunk));
+        hex.bytes.append(chunk, static_cast<std::size_t>(file.gcount()));
+    } while(file);
+    if(file.bad() || !file.eof())
+        return std::nullopt;
+    return hex;
+}
+
+bool HexBuffer::write(const std::filesystem::path& path) const
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const auto target = fs::weakly_canonical(path, ec);
+    if(ec || bytes.size() > static_cast<std::size_t>(
+                                std::numeric_limits<std::streamsize>::max()))
+        return false;
+    const bool exists = fs::exists(target, ec);
+    if(ec)
+        return false;
+    fs::perms permissions = fs::perms::unknown;
+    if(exists)
+    {
+        const auto status = fs::status(target, ec);
+        if(ec || !fs::is_regular_file(status))
+            return false;
+        // Respect the destination's write permissions before replacing it.
+        std::ofstream writable(target, std::ios::binary | std::ios::app);
+        if(!writable)
+            return false;
+        permissions = status.permissions();
+    }
+
+    const auto temporary = os_make_temp_file(".uvim-hex", target.parent_path());
+    if(temporary.empty())
+        return false;
+    std::ofstream file(temporary, std::ios::binary);
+    file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    file.close();
+    if(file)
+    {
+        if(exists)
+            fs::permissions(temporary, permissions, ec);
+        if(!ec)
+            fs::rename(temporary, target, ec);
+        if(!ec)
+            return true;
+    }
+    fs::remove(temporary, ec);
+    return false;
+}
+
+bool Editor::isHexBuffer() const
+{
+    return currentBuffer && currentBuffer->hex.has_value();
+}
+
+void Editor::enableHexEditing()
+{
+    if(isHexBuffer())
+        return;
+    if(!currentBuffer)
+        createNewBuffer();
+    if(*dirty)
+    {
+        setStatusMessage("Save the current buffer before opening it in hex");
+        return;
+    }
+    if(filename->empty())
+        currentBuffer->hex.emplace();
+    else if(auto hex = HexBuffer::read(*filename))
+    {
+        currentBuffer->hex = std::move(hex);
+        std::error_code ec;
+        const auto time = std::filesystem::last_write_time(*filename, ec);
+        if(!ec)
+            currentBuffer->lastModificationTime = time;
+    }
+    else
+    {
+        setStatusMessage("Cannot read binary file: " + *filename);
+        return;
+    }
+    *lines = {""};
+    *cursorX = *cursorY = *offsetX = *offsetY = *wantedX = 0;
+    currentBuffer->undoStack.clear();
+    currentBuffer->lspSyncNeeded = false;
+    currentBuffer->lspOpenDeferred = false;
+    currentBuffer->cppSyntaxIndexPrewarmDeferred = false;
+    needsFullRedraw = true;
+    setStatusMessage("");
+}
+
+void Editor::handleHexKey(int key)
+{
+    auto& hex = *currentBuffer->hex;
+    using Input = HexBuffer::Input;
+    using Key = navigation::NavigationKey;
+    const std::size_t stride =
+        layoutFor(screenCols, hex.bytes.size()).bytesPerRow;
+    const std::size_t last = lastOffset(hex);
+    const std::size_t page = stride * static_cast<std::size_t>(screenRows);
+    const bool navigating = hex.input == Input::Navigate;
+    const int digit = hexDigit(key);
+
+    if(key == keyCode(control::ControlKey::ESC))
+        hex.input = Input::Navigate;
+    else if(key == keyCode(control::ControlKey::TAB))
+        hex.ascii = !hex.ascii;
+    else if(key == keyCode(Key::ARROW_LEFT) || (navigating && key == 'h'))
+        hex.cursor -= hex.cursor > 0;
+    else if(key == keyCode(Key::ARROW_RIGHT) || (navigating && key == 'l'))
+        hex.cursor += hex.cursor < last;
+    else if(key == keyCode(Key::ARROW_UP) || (navigating && key == 'k'))
+        hex.cursor -= hex.cursor >= stride ? stride : 0;
+    else if(key == keyCode(Key::ARROW_DOWN) || (navigating && key == 'j'))
+    {
+        if(hex.cursor / stride < last / stride)
+            hex.cursor += std::min(last - hex.cursor, stride);
+    }
+    else if(key == keyCode(Key::PAGE_UP))
+        hex.cursor -= std::min(hex.cursor, page);
+    else if(key == keyCode(Key::PAGE_DOWN))
+        hex.cursor += std::min(last - hex.cursor, page);
+    else if(key == keyCode(Key::HOME) || (navigating && key == '0'))
+        hex.cursor -= hex.cursor % stride;
+    else if(key == keyCode(Key::END) || (navigating && key == '$'))
+        hex.cursor +=
+            std::min(last - hex.cursor, stride - 1 - hex.cursor % stride);
+    else if(navigating)
+    {
+        switch(key)
+        {
+        case ':':
+            setMode(COMMAND);
+            break;
+        case 'i':
+            hex.input = Input::Insert;
+            setStatusMessage("");
+            break;
+        case 'A':
+            hex.cursor = hex.bytes.size();
+            hex.input = Input::Insert;
+            setStatusMessage("");
+            break;
+        case 'r':
+            if(!hex.bytes.empty())
+            {
+                hex.input = Input::Replace;
+                setStatusMessage("");
+            }
+            break;
+        case 'x':
+        case keyCode(Key::DELETE_KEY):
+            if(hex.cursor < hex.bytes.size())
+                hex.record({hex.cursor, hex.bytes[hex.cursor], std::nullopt});
+            break;
+        case 'u':
+            hex.undo();
+            break;
+        case keyCode(control::ControlKey::CTRL_R):
+            hex.redo();
+            break;
+        }
+    }
+    else if((hex.ascii && isPrintableAscii(key)) || (!hex.ascii && digit >= 0))
+    {
+        if(hex.input == Input::Replace && hex.cursor == hex.bytes.size())
+            return;
+        if(!hex.ascii && hex.highNibble < 0)
+        {
+            hex.highNibble = digit;
+            return;
+        }
+        const char byte =
+            static_cast<char>(hex.ascii ? key : (hex.highNibble << 4) | digit);
+        const std::optional<char> before =
+            hex.input == Input::Replace ? std::optional{hex.bytes[hex.cursor]}
+                                        : std::nullopt;
+        hex.record({hex.cursor, before, byte});
+        hex.cursor += hex.cursor < lastOffset(hex);
+    }
+    else
+        return;
+
+    hex.highNibble = -1;
+    hex.cursor = std::min(hex.cursor, lastOffset(hex));
+    *dirty = hex.isDirty();
+}
+
+void Editor::drawHexBuffer()
+{
+    auto& hex = *currentBuffer->hex;
+    const auto layout = layoutFor(screenCols, hex.bytes.size());
+    const std::size_t stride = layout.bytesPerRow;
+    const std::size_t cursorRow = hex.cursor / stride;
+    const int rowCount = screenRows;
+    if(cursorRow < hex.topRow)
+        hex.topRow = cursorRow;
+    else if(cursorRow - hex.topRow >= static_cast<std::size_t>(rowCount))
+        hex.topRow = cursorRow - rowCount + 1;
+
+    std::string output = Terminal::ESC_HIDE_CURSOR;
+    output += theme.reset();
+    for(int row = 0; row < rowCount; ++row)
+    {
+        output += Terminal::cursorPos(row + 1, 1);
+        output += Terminal::ESC_CLEAR_LINE;
+        const std::size_t offset = (hex.topRow + row) * stride;
+        if(offset > lastOffset(hex))
+            continue;
+
+        std::string line = hexOffset(offset, layout.offsetWidth) + "  ";
+        std::string ascii;
+        for(std::size_t i = 0; i < stride; ++i)
+        {
+            if(i > 0)
+                line += ' ';
+            const std::size_t index = offset + i;
+            const bool pending = index == hex.cursor && hex.highNibble >= 0;
+            if(index < hex.bytes.size())
+            {
+                const unsigned char byte =
+                    static_cast<unsigned char>(hex.bytes[index]);
+                line += pending ? digits[hex.highNibble] : digits[byte >> 4];
+                line += pending ? '_' : digits[byte & 0x0f];
+                ascii += isPrintableAscii(byte) ? static_cast<char>(byte) : '.';
+            }
+            else
+                line +=
+                    pending ? std::string{digits[hex.highNibble], '_'} : "  ";
+        }
+        line += "  |" + ascii;
+        line.append(stride - ascii.size(), ' ');
+        line += '|';
+        output.append(line, 0, screenCols);
+    }
+
+    output += Terminal::cursorPos(screenRows + 1, 1);
+    output += Terminal::ESC_CLEAR_LINE;
+    using Input = HexBuffer::Input;
+    const std::string mode = hex.input == Input::Insert    ? "INSERT"
+                             : hex.input == Input::Replace ? "REPLACE"
+                                                           : "HEX";
+    const std::string column = hex.ascii ? "ASCII" : "hex";
+    const std::string name = filename->empty() ? "[No Name]" : *filename;
+    appendStatusLine(
+        output,
+        " " + mode + " [" + column + "] " + (*dirty ? "[+] " : "") + name,
+        " 0x" + hexOffset(hex.cursor, 1) + " / " +
+            std::to_string(hex.bytes.size()) + " B ",
+        screenRows + 1);
+    output += Terminal::cursorPos(screenRows + 2, 1);
+    output += Terminal::ESC_CLEAR_LINE;
+    if(currentMode == COMMAND || !statusMessage.empty())
+        drawingController->appendMessageBar(output, currentMode == COMMAND);
+    else
+        output.append(
+            hex.input == Input::Navigate
+                ? "i insert   r replace   x delete   Tab ASCII/hex   :w save"
+                : "Esc finish editing   Tab ASCII/hex",
+            0,
+            screenCols);
+
+    const std::size_t cell = hex.cursor % stride;
+    const bool showAsciiCursor =
+        hex.ascii &&
+        layout.asciiStart() + cell < static_cast<std::size_t>(screenCols);
+    const int byteColumn = static_cast<int>(
+        showAsciiCursor ? layout.asciiStart() + cell
+                        : layout.hexStart() + cell * 3 + (hex.highNibble >= 0));
+    const int row = currentMode == COMMAND
+                        ? screenRows + 2
+                        : static_cast<int>(cursorRow - hex.topRow) + 1;
+    const int col = currentMode == COMMAND
+                        ? static_cast<int>(commandBuffer.size()) + 1
+                        : byteColumn + 1;
+    const int visibleColumn = std::clamp(col, 1, screenCols);
+    drawingController->setLastCursorScreenPosition(row, visibleColumn);
+    output += Terminal::cursorPos(row, visibleColumn);
+    output += Terminal::ESC_SHOW_CURSOR;
+    Terminal::write(output);
+}

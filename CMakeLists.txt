@@ -273,6 +273,7 @@ set(UVIM_CORE_SOURCES
     src/editor_buffer_view.cpp
     src/editor_editing_controller.cpp
     src/editor_file_controller.cpp
+    src/editor_hex.cpp
     src/editor_file_type_controller.cpp
     src/editor_indent_controller.cpp
     src/editor_lsp_controller.cpp
