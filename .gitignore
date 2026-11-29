@@ -31,7 +31,7 @@ __pycache__
 .github/*
 !.github/workflows/
 .github/workflows/*
-!.github/workflows/portable-release.yml
+!.github/workflows/package-release.yml
 !.github/workflows/release-coordinator.yml
 !.github/agents/
 !.github/skills/

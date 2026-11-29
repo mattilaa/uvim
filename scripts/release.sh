@@ -9,10 +9,8 @@
 #       Check README.md has finished release notes for VERSION (default:
 #       the version in version.txt).
 #   scripts/release.sh --publish
-#       Release the version in version.txt: check main is clean and up to
-#       date, the tag is new, the notes are done and CI passed, then push the
-#       tag vX.Y.Z; the release workflow builds and publishes the release.
-#       Afterwards main moves on to the next patch version (asks first).
+#       Verify current main, dated notes, and CI, then dispatch the release
+#       coordinator. The workflow creates the tag and publishes the release.
 #
 # Every step that changes something asks first. -y answers yes.
 set -euo pipefail
@@ -21,7 +19,6 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
 assume_yes=false
-bump_confirmed=false
 mode=""
 arg=""
 
@@ -180,8 +177,7 @@ do_bump() {
 
   [[ -z "$(git status --porcelain)" ]] ||
     die "the working tree has changes; commit or stash them first"
-  $bump_confirmed ||
-    confirm "Bump $current -> $new and commit \"Version $new\"?" || {
+  confirm "Bump $current -> $new and commit \"Version $new\"?" || {
     echo "Nothing changed."
     return 0
   }
@@ -205,109 +201,25 @@ do_check_notes() {
   check_notes "${version#v}"
 }
 
-# "completed success", "in_progress ", ... or nothing when unknown (no run,
-# gh not logged in, no network).
-ci_status() {
-  gh run list --workflow ci.yml --commit "$1" --limit 1 \
-    --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"' \
-    2>/dev/null || true
-}
-
 do_publish() {
   command -v gh >/dev/null 2>&1 || die "the GitHub CLI (gh) is needed"
-  local version tag branch sha
-  version="$(current_version)"
-  tag="v$version"
-  echo "Version to release: $version (latest release: $(latest_tag || true))"
-
+  local branch sha repo
   branch="$(git rev-parse --abbrev-ref HEAD)"
   [[ "$branch" == main ]] || die "releases are made from main (on $branch)"
   [[ -z "$(git status --porcelain)" ]] || die "the working tree has changes"
-  git fetch -q origin main --tags
+
   sha="$(git rev-parse HEAD)"
-  [[ "$sha" == "$(git rev-parse origin/main)" ]] ||
-    die "main is not the same as origin/main; pull or push first"
-  if git rev-parse -q --verify "refs/tags/$tag" >/dev/null ||
-    git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-    die "$tag already exists; bump the version first (--bump)"
-  fi
-  local previous
-  previous="$(latest_tag)"
-  if [[ -n "$previous" ]] && ! version_greater "$version" "${previous#v}"; then
-    die "$version is not higher than the latest release $previous"
-  fi
+  repo="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
+  GITHUB_REF=refs/heads/main GITHUB_REPOSITORY="$repo" GITHUB_SHA="$sha" \
+    EXPECTED_SHA="$sha" GITHUB_OUTPUT= bash scripts/release-gate.sh publish
 
-  # Content first, so nothing is committed while the notes are unfinished.
-  check_notes "$version" || die "finish the release notes first"
-  if grep -q "^### v$version (unreleased)" README.md; then
-    echo "The release notes heading says \"(unreleased)\"."
-    if confirm "Set it to today's date ($(date +%F)), commit and push to main?"; then
-      sed -i.release-tmp "s/^### v$version (unreleased)/### v$version ($(date +%F))/" README.md
-      rm -f README.md.release-tmp
-      git add README.md
-      git commit -q -m "Release notes date for v$version" \
-        -m "- Replace the unreleased heading with the release date in README.md."
-      git push -q origin main
-      sha="$(git rev-parse HEAD)"
-    fi
-  fi
-
-  local status
-  status="$(ci_status "$sha")"
-  echo "CI for ${sha:0:7}: ${status:-no run found}"
-  if [[ "$status" == in_progress* || "$status" == queued* || "$status" == pending* ]]; then
-    if confirm "Wait for CI to finish?"; then
-      while status="$(ci_status "$sha")"; [[ "$status" != completed* ]]; do
-        sleep 30
-      done
-      echo "CI for ${sha:0:7}: $status"
-    fi
-  fi
-  if [[ "$status" != "completed success" ]]; then
-    confirm "CI has not passed for this commit. Release anyway?" ||
-      die "release cancelled"
-  fi
-
-  confirm "Create and push tag $tag (publishes the GitHub release)?" || {
-    echo "Nothing pushed."
+  confirm "Dispatch the verified release for v$(current_version)?" || {
+    echo "Nothing dispatched."
     return 0
   }
-  git tag -a "$tag" -m "uVim $tag"
-  git push -q origin "$tag"
-  echo "Pushed $tag; the release workflow builds and publishes it."
-
-  if confirm "Wait for the release workflow and show the release?"; then
-    local run=""
-    for _ in $(seq 1 30); do
-      run="$(gh run list --workflow portable-release.yml --branch "$tag" \
-        --limit 1 --json databaseId --jq '.[0].databaseId')"
-      [[ -n "$run" ]] && break
-      sleep 5
-    done
-    [[ -n "$run" ]] || die "no release workflow run found for $tag"
-    gh run watch "$run" --exit-status >/dev/null ||
-      die "the release workflow failed: gh run view $run"
-    gh release view "$tag" --json url,assets \
-      --jq '.url, (.assets[] | "  \(.name)")'
-  fi
-
-  # The released version is done: main moves on to the next one, so it is
-  # never still the released number.
-  local next
-  next="$(next_version "$version" patch)"
-  echo
-  echo "Start the next version on main: $version -> $next (version.txt and"
-  echo "a \"### v$next (unreleased)\" release-notes stub)."
-  if confirm "Bump to $next, commit and push to main?"; then
-    arg="$next"
-    bump_confirmed=true
-    do_bump
-    git push -q origin main
-    echo "main is now at $next (pushed)."
-  else
-    echo "main stays at $version; run scripts/release.sh --bump before the"
-    echo "next changes are released."
-  fi
+  gh workflow run release-coordinator.yml --repo "$repo" --ref main \
+    -f operation=publish -f expected_sha="$sha"
+  echo "Track the publish run under Actions → uVim release coordinator."
 }
 
 while [[ $# -gt 0 ]]; do

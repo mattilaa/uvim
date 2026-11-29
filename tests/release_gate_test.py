@@ -17,6 +17,7 @@ class ReleaseGateTest(unittest.TestCase):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         self.root = Path(workspace.name)
+        self.dispatch = self.root / "dispatch"
         (self.root / "scripts").mkdir()
         for script in ("release.sh", "release-gate.sh"):
             shutil.copyfile(SCRIPTS / script, self.root / "scripts" / script)
@@ -34,15 +35,25 @@ class ReleaseGateTest(unittest.TestCase):
             "TEST_CHECKOUT_SHA": SHA,
             "TEST_MAIN_SHA": SHA,
             "TEST_CI": f"{SHA} completed success {CI_URL}",
+            "TEST_DISPATCH": str(self.dispatch),
         }
         self.stub("git", """
-[[ "$*" == 'rev-parse HEAD' ]]
-printf '%s\n' "$TEST_CHECKOUT_SHA"
+case "$*" in
+    'rev-parse HEAD') printf '%s\n' "$TEST_CHECKOUT_SHA" ;;
+    'rev-parse --abbrev-ref HEAD') echo main ;;
+    'status --porcelain') ;;
+    *) exit 99 ;;
+esac
 """)
         self.stub("gh", """
-if [[ "$1" == api ]]; then
+if [[ "$*" == 'repo view --json nameWithOwner --jq .nameWithOwner' ]]; then
+    echo example/uvim
+elif [[ "$1" == api ]]; then
     [[ "$2" == repos/example/uvim/git/ref/heads/main ]]
     printf '%s\n' "$TEST_MAIN_SHA"
+elif [[ "$1 $2" == 'workflow run' ]]; then
+    [[ "$*" == "workflow run release-coordinator.yml --repo example/uvim --ref main -f operation=publish -f expected_sha=$EXPECTED_SHA" ]]
+    printf '%s\n' "$EXPECTED_SHA" > "$TEST_DISPATCH"
 else
     [[ "$*" == "run list --repo example/uvim --workflow ci.yml --branch main --event push --commit $EXPECTED_SHA --limit 1 "* ]]
     printf '%s\n' "$TEST_CI"
@@ -105,6 +116,21 @@ fi
                 self.notes(date, body)
                 self.assertNotEqual(self.run_gate().returncode, 0)
                 self.assertFalse(self.output.exists())
+
+    def test_publish_cli_only_dispatches_the_gated_coordinator(self):
+        for ci, succeeds in (("", False), (self.env["TEST_CI"], True)):
+            with self.subTest(ci=ci):
+                result = subprocess.run(
+                    ["bash", "scripts/release.sh", "--publish", "--yes"],
+                    cwd=self.root,
+                    env={**self.env, "TEST_CI": ci},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode == 0, succeeds, result.stderr)
+                self.assertEqual(self.dispatch.exists(), succeeds)
+        self.assertEqual(self.dispatch.read_text(), f"{SHA}\n")
 
 
 if __name__ == "__main__":

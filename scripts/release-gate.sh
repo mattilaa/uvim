@@ -38,4 +38,6 @@ read -r ci_sha status conclusion url <<< "$ci"
   die "required main CI is not green for $EXPECTED_SHA (${ci:-no matching run})"
 
 printf 'Verified CI for %s %s\n' "$EXPECTED_SHA" "$url"
-printf 'tag=v%s\n' "$version" >> "$GITHUB_OUTPUT"
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  printf 'tag=v%s\n' "$version" >> "$GITHUB_OUTPUT"
+fi

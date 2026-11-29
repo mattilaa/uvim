@@ -56,21 +56,10 @@ the GitHub CLI (`gh`), and the project's build dependencies installed.
    scripts/release.sh --publish
    ```
 
-   Respond to the script's prompts as follows:
-
-   - If the notes say `(unreleased)`, accept setting today's date and pushing
-     the notes commit.
-   - Accept waiting for CI. If CI has not passed or no run is found, decline
-     releasing anyway. Check [GitHub Actions](https://github.com/mattilaa/uvim/actions/workflows/ci.yml),
-     wait for a successful run on the latest `main` commit, and run
-     `scripts/release.sh --publish` again.
-   - Confirm creating and pushing the release tag, for example `v0.3.3`.
-     **This publishes the release:** the tag starts the package builds and
-     creates the GitHub Release automatically.
-   - Accept waiting for the release workflow and displaying its assets.
-   - After the release succeeds, accept starting the next patch version
-     (`0.3.5` after `0.3.3`). The script commits and pushes the version bump
-     and an empty release-notes section for future changes.
+   Date the notes before merging the preparation PR. Wait for successful
+   [CI](https://github.com/mattilaa/uvim/actions/workflows/ci.yml) on the
+   exact `main` commit, then confirm dispatching the release coordinator.
+   Follow the publish run in [GitHub Actions](https://github.com/mattilaa/uvim/actions/workflows/release-coordinator.yml).
 
 5. **Verify the published release.** Open
    [Releases](https://github.com/mattilaa/uvim/releases) and confirm the version,
@@ -105,8 +94,10 @@ personal access token or release secret.
 
 - [CI](https://github.com/mattilaa/uvim/actions/workflows/ci.yml): tests and
   builds that must pass before tagging.
-- [Portable release binaries](https://github.com/mattilaa/uvim/actions/workflows/portable-release.yml):
-  package builds started by the release tag; open a run to inspect failures.
+- [uVim release coordinator](https://github.com/mattilaa/uvim/actions/workflows/release-coordinator.yml)
+  verifies the candidate and runs the release package builds.
+- [Portable release binaries](https://github.com/mattilaa/uvim/actions/workflows/package-release.yml)
+  provides manual dry runs.
 - [Releases](https://github.com/mattilaa/uvim/releases): published notes and
   downloadable packages.
 
@@ -124,9 +115,8 @@ The build number is a per-build-directory counter and is never part of a
 release. Release tags are `vMAJOR.MINOR.PATCH` and must match `version.txt`;
 the `uvim_version` test and the release scripts check it.
 
-Between releases `main` already carries the next version, with an
-`(unreleased)` section in the release notes, so a development build never
-reports a version that has been released.
+After publishing, use `scripts/release.sh --bump patch` when you are ready
+to start the next patch version and its `(unreleased)` notes.
 
 ## Release notes
 
@@ -159,7 +149,8 @@ scripts/release.sh --check-notes 0.3.3
    scripts (not the release-notes history), adds a
    `### vX.Y.Z (unreleased)` stub with a `TODO` and commits "Version X.Y.Z".
 
-2. **Notes.** Replace the `TODO` with the release notes and commit.
+2. **Notes.** Replace the `TODO` with the release notes, date the heading,
+   and commit.
 
 3. **Main.** Branches are rebased onto `main` before they are merged
    (`git rebase main`, tests, `git push --force-with-lease`, then
@@ -171,21 +162,12 @@ scripts/release.sh --check-notes 0.3.3
    scripts/release.sh --publish
    ```
 
-   It checks that
-
-   - `main` is clean and the same as `origin/main`,
-   - the tag `vX.Y.Z` does not exist and the version is higher than the latest
-     release,
-   - the release notes for the version exist and have no `TODO` (an
-     `(unreleased)` heading is replaced with today's date, committed and
-     pushed),
-   - CI passed for the commit (it can wait for a running CI; releasing
-     without a green CI needs an explicit yes),
-
-   then pushes the tag. The tag starts the
-   [release workflow](.github/workflows/portable-release.yml), which builds
-   Release binaries for every supported target in parallel and attaches them,
-   with a `.sha256` file each, to the GitHub Release:
+   The script checks for clean, current `main`, finished and dated notes, and
+   successful push CI on the exact SHA. It then dispatches the
+   [release coordinator](.github/workflows/release-coordinator.yml), which
+   repeats the gate and builds packages for every supported target. After
+   verifying all checksums, the workflow creates the annotated tag and publishes
+   the GitHub Release with its assets.
 
    | Target         | Assets                                                         |
    |----------------|----------------------------------------------------------------|
@@ -193,13 +175,6 @@ scripts/release.sh --check-notes 0.3.3
    | Linux arm64    | `uvim-vX.Y.Z-linux-arm64.zip` (static)                         |
    | macOS arm64    | `uvim-vX.Y.Z-macos-arm64.zip`, `uvim-vX.Y.Z-macos-arm64.pkg`   |
    | Windows x86_64 | `uvim-vX.Y.Z-windows-x86_64.zip`, `…-windows-x86_64-setup.exe` |
-
-   The script can wait for the workflow and list the published assets.
-
-5. **Next version.** Finally it offers to move `main` to the next patch
-   version (`version.txt`, an `(unreleased)` release-notes stub, commit and
-   push). Accept unless the next release is already planned as a minor or
-   major one; then run `scripts/release.sh --bump minor` (or `major`) instead.
 
 ## Checking a release
 
@@ -217,30 +192,22 @@ needs **More info › Run anyway**.
 
 ## Without the script
 
-The script only automates these commands:
+From a clean checkout of the verified commit on `main`, dispatch the same
+coordinator workflow:
 
 ```sh
-printf '0.3.3\n' > version.txt                # plus the release notes
-git commit -am "Version 0.3.3" -m "- Bump version.txt to 0.3.3."
-git tag -a v0.3.3 -m "uVim v0.3.3"
-git push origin main v0.3.3
+gh workflow run release-coordinator.yml --ref main \
+  -f operation=publish -f expected_sha="$(git rev-parse HEAD)"
 ```
 
 ## Dry runs, re-runs and fixes
 
 - **Dry run.** In GitHub, **Actions › Portable release binaries › Run
-  workflow** with a tag and *publish* unchecked builds every release archive
-  and installer without touching any release. Useful before tagging changes
-  to the build or packaging.
-- **Re-run for an existing tag.** The same manual run with *publish* checked
-  rebuilds the assets of that tag and replaces them on its release (for
-  example after a runner failure).
-- **Wrong release text.** Fix the notes in `README.md` on `main` and re-run the
-  workflow for the tag with *publish* checked; it updates the release text.
-- **Broken release.** Prefer a new patch release over replacing a published
-  one. Only for a release nobody could have downloaded yet: delete it and its
-  tag (`gh release delete vX.Y.Z --cleanup-tag`), fix `main`, and publish
-  again.
+  workflow** builds archives and installers for the selected ref and version.
+  The results are available as workflow artifacts.
+- **Failed publish.** Rerun the failed job from the coordinator run. It can
+  reuse the matching tag and fill missing assets in a draft release.
+- **Broken published package.** Fix it on `main` and publish a new patch release.
 
 ## CI
 
@@ -252,4 +219,4 @@ push runs rebase their temporary CI checkout onto current `main` by default;
 set the repository Actions variable `CI_REBASE_BRANCHES` to `false` to opt
 out. Every build and test job uses the same prepared source snapshot, and
 remote branch history stays unchanged. A release should only be published
-from a commit whose CI passed — `--publish` checks it.
+from a commit whose CI passed. The release coordinator enforces this check.
