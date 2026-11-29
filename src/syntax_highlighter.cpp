@@ -5296,6 +5296,8 @@ std::vector<Token> SyntaxHighlighter::tokenizeLine(
                     push_token(TOKEN_KEYWORD, start, i - start);
                     continue;
                 }
+                const bool standardConcept =
+                    syntaxMlangHighlightTypes && is_mlang_std_concept(word);
                 if(syntaxMlangHighlightTypes)
                 {
                     int next = i;
@@ -5325,10 +5327,10 @@ std::vector<Token> SyntaxHighlighter::tokenizeLine(
                             sv.substr(previous + 1, end - previous - 1);
                         constraintPosition = preceding == "where";
                     }
-                    if((is_mlang_std_concept(word) &&
-                        (constraintPosition ||
-                         (next < len && sv[next] == '<'))) ||
-                       (constraintPosition && next < len && sv[next] == '<'))
+                    const bool hasTypeArguments = next < len && sv[next] == '<';
+                    if((standardConcept &&
+                        (constraintPosition || hasTypeArguments)) ||
+                       (constraintPosition && hasTypeArguments))
                     {
                         push_token(TOKEN_TYPE, start, i - start);
                         continue;
@@ -5336,7 +5338,10 @@ std::vector<Token> SyntaxHighlighter::tokenizeLine(
                 }
                 if(syntaxMlangHighlightTypes && !is_mlang_keyword(word))
                 {
-                    if(auto mapped = lookupMlangTokenType(word))
+                    // The stdlib token list also indexes concepts as types for
+                    // navigation. Highlight them as types only in context.
+                    if(auto mapped = lookupMlangTokenType(word);
+                       mapped && (*mapped != TOKEN_TYPE || !standardConcept))
                     {
                         push_token(*mapped, start, i - start);
                         if(*mapped == TOKEN_TYPE)

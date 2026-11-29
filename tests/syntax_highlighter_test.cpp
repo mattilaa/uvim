@@ -2187,7 +2187,12 @@ TEST(SyntaxHighlighterTest, HighlightsMlangConceptUsesAndStaticAssertAsTypes)
 {
     Editor editor = Editor::createForTests();
     setupEditorBuffer(editor);
-    *editor.filename = "/tmp/concepts.mla";
+    const auto root = makeTempRoot();
+    *editor.filename = (root / "concepts.mla").string();
+    std::ofstream(root / ".mlangd") << "commands_json=mlang_commands.json\n";
+    std::ofstream(root / "mlang_commands.json")
+        << R"({"tokens":{"type":["arithmetic"]}})";
+    ASSERT_EQ(editor.lookupMlangTokenType("arithmetic"), TOKEN_TYPE);
 
     auto tokenize = [&](const std::string& line)
     {
@@ -2244,6 +2249,11 @@ TEST(SyntaxHighlighterTest, HighlightsMlangConceptUsesAndStaticAssertAsTypes)
     EXPECT_FALSE(hasTokenAt(
         ordinaryTokens,
         static_cast<int>(ordinary.find("arithmetic")),
+        10,
+        TOKEN_TYPE));
+    EXPECT_FALSE(hasTokenAt(
+        ordinaryTokens,
+        static_cast<int>(ordinary.rfind("arithmetic")),
         10,
         TOKEN_TYPE));
 }
