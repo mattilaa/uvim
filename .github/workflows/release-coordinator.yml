@@ -1,0 +1,82 @@
+name: uVim release coordinator
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare the next minor version or publish the tested version
+        type: choice
+        options:
+          - prepare
+          - publish
+        required: true
+      expected_sha:
+        description: Full current main commit SHA
+        type: string
+        required: true
+
+concurrency:
+  group: uvim-release-coordinator
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tag: ${{ steps.gate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Verify release source
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          OPERATION: ${{ inputs.operation }}
+        run: bash scripts/release-gate.sh "$OPERATION"
+
+  prepare:
+    if: inputs.operation == 'prepare'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Prepare the minor version branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          bash scripts/release.sh --bump minor --yes
+          branch="release/v$(tr -d '[:space:]' < version.txt)"
+          if git ls-remote --exit-code origin "refs/heads/$branch"; then
+            echo "The preparation branch $branch already exists. Use its pull request." >&2
+            exit 1
+          else
+            status=$?
+            [[ "$status" == 2 ]] || exit "$status"
+          fi
+          git push origin "HEAD:refs/heads/$branch"
+          printf 'Review the release notes and [open a pull request](%s/%s/compare/main...%s?expand=1).\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$branch" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    if: inputs.operation == 'publish'
+    needs: verify
+    permissions:
+      contents: write
+    uses: ./.github/workflows/portable-release.yml
+    with:
+      release_tag: ${{ needs.verify.outputs.tag }}
+      create_tag: true
