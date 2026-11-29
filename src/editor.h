@@ -179,6 +179,7 @@ public:
         bool notifyLspOnOpen = true,
         bool binary = false);
     void enableHexEditing();
+    void disableHexEditing();
     bool isHexBuffer() const;
     bool prewarmColdOpenFile(std::string_view filename);
     void prewarmColdOpenFiles(const std::vector<std::string>& filenames);

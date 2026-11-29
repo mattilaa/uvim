@@ -84,7 +84,10 @@ void EditorCommandController::executeCommand(std::string_view cmd)
         request{std::string(cmd), editor::helper::trim_view(cmd)};
     if(request.trimmed == "hex")
     {
-        editor.enableHexEditing();
+        if(editor.isHexBuffer())
+            editor.disableHexEditing();
+        else
+            editor.enableHexEditing();
         return;
     }
     if(request.trimmed.starts_with("hex "))

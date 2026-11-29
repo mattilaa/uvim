@@ -260,7 +260,6 @@ void Editor::updateCommandPopupImpl(std::string_view query)
 
     bool isSetQuery = commandPopupQuery.rfind("set", 0) == 0;
     bool isHelpQuery = commandPopupQuery == "help" ||
-                       commandPopupQuery == "h" ||
                        commandPopupQuery.rfind("help ", 0) == 0 ||
                        commandPopupQuery.rfind("h ", 0) == 0;
     constexpr std::string_view rebasePrefix = "git rebase --";
@@ -631,9 +630,8 @@ std::vector<std::string> Editor::getCommandCompletionsImpl(
     std::string_view prefix,
     Mode mode)
 {
-    // Keep this list limited to commands handled by buildCommands(). Entries
-    // that accept an argument include their trailing space so selecting a
-    // completion leaves the command line ready for the argument.
+    // Commands that require an argument include a trailing space so
+    // selecting a completion leaves the prompt ready for the argument.
     static const std::vector<std::string> baseCommands = {
         "w",
         "w ",
@@ -661,6 +659,7 @@ std::vector<std::string> Editor::getCommandCompletionsImpl(
         "edit%",
         "e!%",
         "edit!%",
+        "hex",
         "enew",
         "bn",
         "bnext",

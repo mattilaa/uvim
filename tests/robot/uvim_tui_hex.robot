@@ -78,9 +78,35 @@ Hex Opens A Separate Buffer And Keeps Edits After A Failed Save
 
 Hex Border And ASCII Use Theme Colors
     ${config} =    Set Variable    ${TEMP_DIR}/hex_theme.toml
-    Create File    ${config}    [theme.ui]\naccent = "#010203"\ninfo = "#040506"\n
+    Create File    ${config}    [theme.ui]\naccent = "#010203"\ninfo = "#040506"\n[theme.hex]\nmatch_bg = "#101820"\n
     Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
-    Expect Raw Text    \x1b[38;2;1;2;3m│\x1b[38;2;4;5;6mhello
+    Expect Raw Text    \x1b[38;2;1;2;3m│\x1b[38;2;4;5;6m\x1b[48;2;16;24;32mh
+    Send Keys    l
+    Expect Raw Text    \x1b[38;2;4;5;6mh\x1b[48;2;16;24;32me
+    Send Keys    \t
+    Expect Raw Text    68 \x1b[48;2;16;24;32m65
+    Send Keys    l
+    Expect Raw Text    68 65 \x1b[48;2;16;24;32m6C
+    Quit Uvim
+
+Hex Cursor Match Contrasts With A Dark Theme In Both Columns
+    ${config} =    Set Variable    ${TEMP_DIR}/hex_dark.toml
+    Create File    ${config}    [theme.base]\nbg = "#101418"\n
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
+    Expect Raw Text    \x1b[48;2;75;78;81mh
+    Send Keys    l
+    Expect Raw Text    h\x1b[48;2;75;78;81me
+    Send Keys    \t
+    Expect Raw Text    68 \x1b[48;2;75;78;81m65
+    Send Keys    l
+    Expect Raw Text    68 65 \x1b[48;2;75;78;81m6C
+    Quit Uvim
+
+Hex Cursor Match Is Darker On A Light Theme
+    ${config} =    Set Variable    ${TEMP_DIR}/hex_light.toml
+    Create File    ${config}    [theme.base]\nbg = "#F0F0F0"\nfg = "#101010"\n
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
+    Expect Raw Text    \x1b[48;2;180;180;180mh
     Quit Uvim
 
 Hex Borders Fall Back To Vertical Bars In ASCII Mode
@@ -89,3 +115,35 @@ Hex Borders Fall Back To Vertical Bars In ASCII Mode
     Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
     Expect Text Matching    00000000[ ][ ]68 65 6C 6C 6F +[|]hello +[|]
     Quit Uvim
+
+Select Hex From The Command Popup And Toggle Back Safely
+    ${file} =    Set Variable    ${TEMP_DIR}/toggle.txt
+    ${initial} =    Evaluate    bytes([13, 10]).join([b'hello', b'world'])
+    Create Binary File    ${file}    ${initial}
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    ${file}
+    Expect Mode    NORMAL
+    Send Keys    :hx
+    Expect Text Matching    hex +Toggle hex view for the current buffer
+    Send Keys    \t
+    Send Enter
+    Expect Text    HEX [hex]
+    Send Keys    r48
+    Expect Text    48 65 6C 6C 6F
+    Send Escape
+    Expect Text    HEX [hex] [+]
+    Send Keys    :hex
+    Send Enter
+    Expect Text    Save hex edits with :w before returning to text view
+    Send Keys    :w
+    Send Enter
+    Expect Text    12 bytes written
+    Send Keys    :hex
+    Send Enter
+    Expect Text Matching    (?s)Hello.* NORMAL [|]
+    Send Keys    :hex
+    Send Enter
+    Expect Text    48 65 6C 6C 6F 0D 0A 77 6F 72 6C 64
+    Quit Uvim
+    ${saved} =    Get Binary File    ${file}
+    ${expected} =    Evaluate    $initial.capitalize()
+    Should Be Equal    ${saved}    ${expected}

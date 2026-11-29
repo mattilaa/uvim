@@ -74,6 +74,33 @@ std::size_t lastOffset(const HexBuffer& hex)
         return hex.bytes.size();
     return hex.bytes.size() - 1;
 }
+
+void appendHexColumn(
+    std::string& output,
+    std::string_view text,
+    std::size_t columns,
+    std::size_t match,
+    std::size_t matchWidth,
+    const std::string& foreground,
+    const Theme& theme)
+{
+    text = text.substr(0, columns);
+    output += foreground;
+    if(match >= text.size())
+    {
+        output += text;
+        return;
+    }
+
+    matchWidth = std::min(matchWidth, text.size() - match);
+    output += text.substr(0, match);
+    const auto& background = theme.hexMatchBackground();
+    output += background.empty() ? Terminal::ESC_REVERSE : background;
+    output += text.substr(match, matchWidth);
+    output += theme.reset().empty() ? Terminal::ESC_RESET_ALL : theme.reset();
+    output += foreground;
+    output += text.substr(match + matchWidth);
+}
 } // namespace
 
 void HexBuffer::apply(
@@ -222,6 +249,59 @@ void Editor::enableHexEditing()
     setStatusMessage("");
 }
 
+void Editor::disableHexEditing()
+{
+    const auto& hex = *currentBuffer->hex;
+    if(hex.isDirty())
+    {
+        setStatusMessage(
+            "Save hex edits with :w before returning to text view");
+        return;
+    }
+
+    const std::string_view bytes = hex.bytes;
+    std::vector<std::string> textLines;
+    int textX = 0;
+    int textY = 0;
+    for(std::size_t start = 0; start < bytes.size();)
+    {
+        const std::size_t end = std::min(bytes.find('\n', start), bytes.size());
+        const bool hasTrailingCr = end > start && bytes[end - 1] == '\r';
+        const std::size_t length = end - start - hasTrailingCr;
+        if(hex.cursor >= start && hex.cursor <= end)
+        {
+            textX = static_cast<int>(std::min(hex.cursor - start, length));
+            textY = static_cast<int>(textLines.size());
+        }
+        textLines.emplace_back(bytes.substr(start, length));
+        if(end == bytes.size())
+            break;
+        start = end + 1;
+    }
+    if(textLines.empty())
+        textLines.emplace_back();
+
+    currentBuffer->hex.reset();
+    *lines = std::move(textLines);
+    *cursorX = *wantedX = textX;
+    *cursorY = textY;
+    *offsetX = *offsetY = 0;
+    currentBuffer->undoStack.clear();
+    currentBuffer->undoIndex = -1;
+    currentBuffer->savedUndoIndex = -1;
+    currentBuffer->savedContentHash = Buffer::contentHash(*lines);
+    currentBuffer->savedContentHashValid = true;
+    currentBuffer->lspHashValid = false;
+    currentBuffer->lspSemanticTokensValid = false;
+    currentBuffer->lspSemanticTokens.clear();
+    currentBuffer->lspSemanticTokensRevision = 0;
+    currentBuffer->lspDiagnosticsSeenValid = false;
+    saveState();
+    currentBuffer->savedUndoIndex = currentBuffer->undoIndex;
+    needsFullRedraw = true;
+    setStatusMessage("");
+}
+
 void Editor::handleHexKey(int key)
 {
     auto& hex = *currentBuffer->hex;
@@ -327,6 +407,9 @@ void Editor::drawHexBuffer()
     const auto columns = static_cast<std::size_t>(screenCols);
     const std::string_view border = utf8Mode ? "│" : "|";
     const std::size_t cursorRow = hex.cursor / stride;
+    const std::size_t cell = hex.cursor % stride;
+    const bool showAsciiCursor =
+        hex.ascii && layout.asciiStart() + cell < columns;
     const int rowCount = screenRows;
     if(cursorRow < hex.topRow)
         hex.topRow = cursorRow;
@@ -339,7 +422,8 @@ void Editor::drawHexBuffer()
     {
         output += Terminal::cursorPos(row + 1, 1);
         output += Terminal::ESC_CLEAR_LINE;
-        const std::size_t offset = (hex.topRow + row) * stride;
+        const std::size_t dataRow = hex.topRow + row;
+        const std::size_t offset = dataRow * stride;
         if(offset > lastOffset(hex))
             continue;
 
@@ -370,17 +454,31 @@ void Editor::drawHexBuffer()
                     pending ? std::string{digits[hex.highNibble], '_'} : "  ";
         }
         hexBytes += "  ";
-        output += theme.baseFg();
-        output.append(hexBytes, 0, columns - layout.hexStart());
+        const bool matchRow =
+            dataRow == cursorRow && hex.cursor < hex.bytes.size();
+        appendHexColumn(
+            output,
+            hexBytes,
+            columns - layout.hexStart(),
+            matchRow && showAsciiCursor ? cell * 3 : std::string_view::npos,
+            2,
+            theme.baseFg(),
+            theme);
         if(columns < layout.asciiStart())
             continue;
 
         const std::size_t asciiColumns = columns - layout.asciiStart();
         output += theme.uiAccent();
         output += border;
-        output += theme.uiInfo();
         ascii.resize(stride, ' ');
-        output.append(ascii, 0, asciiColumns);
+        appendHexColumn(
+            output,
+            ascii,
+            asciiColumns,
+            matchRow && !showAsciiCursor ? cell : std::string_view::npos,
+            1,
+            theme.uiInfo(),
+            theme);
         if(asciiColumns > stride)
         {
             output += theme.uiAccent();
@@ -409,16 +507,12 @@ void Editor::drawHexBuffer()
         drawingController->appendMessageBar(output, currentMode == COMMAND);
     else
         output.append(
-            hex.input == Input::Navigate
-                ? "i insert   r replace   x delete   Tab ASCII/hex   :w save"
-                : "Esc finish editing   Tab ASCII/hex",
+            hex.input == Input::Navigate ? "i insert  r replace  x delete  Tab "
+                                           "ASCII/hex  :w save  :hex text view"
+                                         : "Esc finish editing   Tab ASCII/hex",
             0,
             screenCols);
 
-    const std::size_t cell = hex.cursor % stride;
-    const bool showAsciiCursor =
-        hex.ascii &&
-        layout.asciiStart() + cell < static_cast<std::size_t>(screenCols);
     const int byteColumn = static_cast<int>(
         showAsciiCursor ? layout.asciiStart() + cell
                         : layout.hexStart() + cell * 3 + (hex.highNibble >= 0));
