@@ -9,7 +9,7 @@ class EditorFileController
 public:
     explicit EditorFileController(Editor& editor);
 
-    void saveFile();
+    bool saveFile();
     void checkFileChanges();
     void reloadCurrentFile();
     bool fileExists(const std::string& path);

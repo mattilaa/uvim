@@ -39,10 +39,7 @@ bool WriteQuitAllCommand::execute(Editor& editor, const CommandRequest& request)
     if(request.text != "qw" && request.text != "wqall" &&
        request.text != "wqa" && request.text != "xa")
         return false;
-    if(!saveAllBuffers(editor, false))
-        editor.setStatusMessage(
-            "Some buffers have no name (use :qw! to force)");
-    else
+    if(saveAllBuffers(editor, false))
         clearAndExit();
     return true;
 }

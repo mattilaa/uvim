@@ -502,7 +502,11 @@ bool replaceProject(
         const int existing =
             found == existingBuffers.end() ? -1 : found->second;
         if(existing >= 0)
+        {
+            if(editor.buffers[existing]->hex)
+                continue;
             source = editor.buffers[existing]->lines;
+        }
         else
         {
             if(!editor::helper::locIsTextFile(path) ||

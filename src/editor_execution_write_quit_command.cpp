@@ -32,7 +32,8 @@ bool WriteQuitCommand::execute(Editor& editor, const CommandRequest& request)
 {
     if(request.text != "wq" && request.text != "x")
         return false;
-    editor.saveFile();
+    if(!editor.saveFile())
+        return true;
     if(editor.buffers.size() > 1)
         editor.closeCurrentBuffer();
     else

@@ -53,6 +53,8 @@ std::vector<std::string> helpSearchTopics()
         "navigation",
         "editing",
         "files",
+        "hex",
+        "bin",
         "filebrowser",
         "run",
         "buffers",
@@ -148,6 +150,10 @@ std::string helpTopicDescription(const std::string& topic)
         return "Editing text";
     if(topic == "files")
         return "File operations";
+    if(topic == "hex")
+        return "View and edit binary files";
+    if(topic == "bin")
+        return "View and edit bytes as groups of eight bits";
     if(topic == "filebrowser")
         return "File browser keys and commands";
     if(topic == "run")
@@ -1394,6 +1400,10 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:w <file>`       - Save to specific file",
             "  `:e <file>`       - Open file",
             "  `:edit <file>`    - Open file",
+            "  `:hex`            - Toggle hex and text views (`:help hex`)",
+            "  `:hex <file>`     - Open a file in hex view",
+            "  `:bin`            - Toggle the binary bit view (`:help bin`)",
+            "  `:bin <file>`     - Open a file in binary bit view",
             "  `:e .`            - Open file browser for current directory",
             "  `:e%` or `:edit%` - Reload current file",
             "  `:e!%` or `:edit!%` - Force reload current file",
@@ -2143,6 +2153,8 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:q`        - Quit (fails if unsaved)",
             "  `:q!`       - Force quit",
             "  `:wq`/`:x`  - Save and quit",
+            "  `:hex`      - Toggle hex and text views (`:help hex`)",
+            "  `:bin`      - Toggle the binary bit view (`:help bin`)",
             "",
             "NORMAL MODE:",
             "  `:e .`           - File browser",
@@ -2164,6 +2176,66 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `q`     - Close active browser pane",
             "  `Q`     - Exit browser and save pane layout",
         };
+    }
+    else if(topic_lower == "hex" || topic_lower == "bin")
+    {
+        if(topic_lower == "bin")
+        {
+            lines = {
+                "# Binary Bit Editor",
+                "",
+                "Run `uvim --bin file.bin` or `uvim -b file.bin` to start in bit view.",
+                "Use `:bin` to show the current buffer as eight bits per byte.",
+                "Use `:bin <file>` to open a file directly in bit view.",
+                "",
+                "Press `Esc` to enter navigation mode. If the cursor is in",
+                "ASCII, press `Tab` to switch to the bit column.",
+                "  `Shift-H` / `Shift-L` - Move one bit left or right",
+                "  `Space`             - Flip the selected bit between 0 and 1",
+                "Movement crosses byte boundaries. Bit 7 is on the left.",
+                "Flips update ASCII immediately and can be undone one at a time.",
+                "For example, flip bit 0 of `01000001` to change A to @.",
+                "",
+            };
+        }
+        else
+        {
+            lines = {
+                "# Hex Editor",
+                "",
+                "Use `:hex` to show the current buffer as hexadecimal bytes.",
+                "Use `:hex <file>` to open a file directly in hex view.",
+                "From the shell, run `uvim --hex file.bin`.",
+                "See `:help bin` for editing individual bits.",
+                "",
+            };
+        }
+        lines.insert(lines.end(), {
+            "Use `:hex` and `:bin` to switch formats and keep pending edits.",
+            "Repeat the active command to return to normal text view.",
+            "Save pending edits before switching to or from text view.",
+            "",
+            "Each row shows a hexadecimal offset, space-separated byte groups,",
+            "and a bordered ASCII column. Printable ASCII appears as-is.",
+            "Control and non-ASCII bytes appear as dots.",
+            "The byte under the cursor is highlighted in the opposite column.",
+            "",
+            "  Arrows or `h j k l` - Move between bytes",
+            "  `Tab`              - Switch between numeric and ASCII input",
+            "  `r`                - Replace bytes from the cursor",
+            "  `i` or `A`         - Insert at the cursor or append at the end",
+            "  `Esc`              - Finish editing and return to navigation",
+            "  `x`                - Delete the current byte",
+            "  `u` or `Ctrl-R`    - Undo or redo a byte edit",
+            "  `:w` or `:wq`      - Save raw bytes or save and quit",
+            "",
+            "Type two hex digits, eight bits, or one printable ASCII",
+            "character per byte. Esc cancels an unfinished byte.",
+            "After saving, repeat `:hex` or `:bin` to return to normal text view.",
+            "",
+            "To customize the matching byte highlight, set `match_bg`",
+            "under `[theme.hex]` in your theme.",
+        });
     }
     else if(topic_lower == "buffers")
     {
@@ -2860,6 +2932,8 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:help navigation`",
             "  `:help editing`",
             "  `:help files`",
+            "  `:help hex`",
+            "  `:help bin`",
             "  `:help filebrowser`",
             "  `:help run`",
             "  `:help windows`",

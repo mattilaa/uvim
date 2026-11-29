@@ -34,14 +34,14 @@ inline int setenv(const char* name, const char* value, int /*overwrite*/)
 #include <unistd.h>
 #endif
 
-// Creates an empty, uniquely named file in the system temp directory
-// (`<stem>-XXXXXX`, like mkstemp) and returns its path, or "" on failure.
+// Creates an empty, uniquely named file (`<stem>-XXXXXX`, like mkstemp)
+// and returns its path, or "" on failure.
 // The caller removes the file.
-inline std::string os_make_temp_file(const std::string& stem)
+inline std::string os_make_temp_file(
+    const std::string& stem,
+    const std::filesystem::path& directory)
 {
-    std::error_code ec;
-    const std::string base =
-        (std::filesystem::temp_directory_path(ec) / (stem + "-")).string();
+    const std::string base = (directory / (stem + "-")).string();
 #ifdef _WIN32
     static const char kChars[] = "abcdefghijklmnopqrstuvwxyz0123456789";
     std::random_device rd;
@@ -76,4 +76,11 @@ inline std::string os_make_temp_file(const std::string& stem)
     ::close(fd);
     return name.data();
 #endif
+}
+
+inline std::string os_make_temp_file(const std::string& stem)
+{
+    std::error_code ec;
+    const auto directory = std::filesystem::temp_directory_path(ec);
+    return ec ? std::string{} : os_make_temp_file(stem, directory);
 }

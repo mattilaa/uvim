@@ -101,6 +101,7 @@ Other integrations use the same approach where appropriate:
 - [LSP flags](#lsp-flags)
 - [Dependencies](#dependencies-os-specific)
 - [Command palette](#command-palette)
+- [Hex editor](#hex-editor)
 - [File browser](#file-browser)
 - [`:run` output view](#run-output-view)
 - [Tab bar and buffer management](#tab-bar--buffer-management)
@@ -1660,6 +1661,43 @@ actions come all other `:` commands, titled by what they do.
 
 The palette follows the picker settings (`:set picker.width=`,
 `picker.height=`, `pickerstyle=`). See `:help palette`.
+
+## Hex editor
+
+Run `uvim --hex file.bin` or type `:hex` in uVim to view raw bytes in
+hexadecimal. Run `uvim --bin file.bin` (`-b` is an alias) or type `:bin`
+to show each byte as eight bits, most significant first. Use
+`:hex file.bin` or `:bin file.bin` to open another file directly in that view.
+Switching between hex and bits preserves pending edits. Repeat the active
+command to return to normal text view after saving. See `:help hex` or `:help bin`.
+
+Each row shows a hexadecimal offset, space-separated bytes, and an ASCII
+column on the right between box-drawing borders. Printable ASCII appears as-is.
+Control bytes and bytes outside ASCII appear as dots. The view uses the
+theme's gutter color for offsets, info color for ASCII, and accent color
+for the borders. When UTF-8 display is disabled, the borders use `|`.
+The byte under the cursor is highlighted in the opposite column. The
+highlight is lighter on dark themes and darker on light themes. To set
+its background explicitly, use `match_bg` under `[theme.hex]` in your theme.
+
+| Key | Action |
+| --- | --- |
+| Arrows, `h` `j` `k` `l` | Move between bytes |
+| `Shift-H` / `Shift-L` | Move left or right one bit in the binary column |
+| `Space` | Flip the selected bit in the binary column |
+| `Tab` | Switch between numeric and ASCII input |
+| `r` | Replace bytes starting at the cursor |
+| `i` / `A` | Insert at the cursor / append at the end |
+| `Esc` | Finish editing |
+| `x` | Delete the current byte |
+| `u` / `Ctrl-R` | Undo / redo a byte edit |
+| `:w` / `:wq` | Save / save and quit |
+| `:hex` / `:bin` | Switch byte formats or return to text by repeating the active command |
+
+Type two hex digits, eight bits, or one printable ASCII character per byte.
+Saving writes the raw bytes.
+In bit view, use `Shift-H`, `Shift-L`, and `Space` from navigation mode
+to edit one bit at a time. Bit 7 is the leftmost bit in each byte.
 
 ## File browser
 

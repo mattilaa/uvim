@@ -174,7 +174,12 @@ public:
     void syncCSharpLspIfNeeded(bool force);
 
     void run();
-    void openFile(std::string_view filename, bool notifyLspOnOpen = true);
+    void openFile(
+        std::string_view filename,
+        bool notifyLspOnOpen = true,
+        std::optional<HexBuffer::Format> byteFormat = std::nullopt);
+    void toggleByteView(HexBuffer::Format format);
+    bool isByteBuffer() const;
     bool prewarmColdOpenFile(std::string_view filename);
     void prewarmColdOpenFiles(const std::vector<std::string>& filenames);
 
@@ -1097,7 +1102,7 @@ public:
     void autoIndentLineSelection();
 
     // File operations
-    void saveFile();
+    bool saveFile();
     void executeCommand(std::string_view cmd);
     void refreshFileSearchCaches();
     void forceQuit();
@@ -1424,6 +1429,10 @@ private:
     friend class EditorIndentController;
     friend class EditorLspController;
     friend class EditorModeController;
+    void enableByteEditing(HexBuffer::Format format);
+    void disableByteEditing();
+    void handleByteKey(int key);
+    void drawByteBuffer();
     friend class EditorOperatorController;
     friend class EditorReferencesController;
     friend class EditorSplitController;

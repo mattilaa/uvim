@@ -1,4 +1,5 @@
 #include "editor_file_controller.h"
+#include "editor_path_utilities.h"
 #include "editor.h"
 #include "editor_utils.h"
 #include "text_utils.h"
@@ -146,7 +147,7 @@ bool sourceIncludesHeader(
 
 EditorFileController::EditorFileController(Editor& editor) : editor(editor) {}
 
-void EditorFileController::saveFile()
+bool EditorFileController::saveFile()
 {
     auto* filename = editor.filename;
     auto* lines = editor.lines;
@@ -154,10 +155,31 @@ void EditorFileController::saveFile()
     auto* cursorY = editor.cursorY;
     auto* dirty = editor.dirty;
 
-    if(filename->empty())
+    if(!filename || filename->empty())
     {
         editor.setStatusMessage("No file name");
-        return;
+        return false;
+    }
+
+    if(auto& hex = editor.currentBuffer->hex)
+    {
+        const auto path = EditorPathUtilities::resolveEditorPath(*filename);
+        if(!hex->write(path))
+        {
+            editor.setStatusMessage("Cannot write binary file: " + path.string());
+            return false;
+        }
+        *filename = path.lexically_normal().string();
+        hex->markSaved();
+        *dirty = false;
+        std::error_code ec;
+        const auto time = fs::last_write_time(path, ec);
+        if(!ec)
+            editor.currentBuffer->lastModificationTime = time;
+        editor.setStatusMessage(
+            std::to_string(hex->bytes.size()) + " bytes written to \"" +
+            *filename + "\"");
+        return true;
     }
 
     if(editor.formatOnSave)
@@ -219,6 +241,11 @@ void EditorFileController::saveFile()
         for(const auto& line : *lines)
             file << line << '\n';
         file.close();
+        if(!file)
+        {
+            editor.setStatusMessage("Can't save! I/O error");
+            return false;
+        }
         *dirty = false;
         editor.currentBuffer->savedUndoIndex = editor.currentBuffer->undoIndex;
         editor.currentBuffer->savedContentHash = hash_lines(*lines);
@@ -237,10 +264,12 @@ void EditorFileController::saveFile()
             editor.needsFullRedraw = true;
         }
         editor.setStatusMessage(msg);
+        return true;
     }
     else
     {
         editor.setStatusMessage("Can't save! I/O error");
+        return false;
     }
 }
 
@@ -276,6 +305,32 @@ void EditorFileController::reloadCurrentFile()
 
     if(!editor.currentBuffer || filename->empty())
         return;
+
+    if(auto& hex = editor.currentBuffer->hex)
+    {
+        auto loaded = HexBuffer::read(*filename);
+        if(!loaded)
+        {
+            editor.setStatusMessage("Cannot read binary file: " + *filename);
+            return;
+        }
+        loaded->cursor = loaded->bytes.empty()
+                             ? 0
+                             : std::min(hex->cursor, loaded->bytes.size() - 1);
+        loaded->topRow = hex->topRow;
+        loaded->bitIndex = hex->bitIndex;
+        loaded->ascii = hex->ascii;
+        loaded->format = hex->format;
+        hex = std::move(loaded);
+        *dirty = false;
+        std::error_code ec;
+        const auto time = fs::last_write_time(*filename, ec);
+        if(!ec)
+            editor.currentBuffer->lastModificationTime = time;
+        editor.needsFullRedraw = true;
+        editor.setStatusMessage("File reloaded from disk");
+        return;
+    }
 
     int savedCursorX = *cursorX;
     int savedCursorY = *cursorY;

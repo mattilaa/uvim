@@ -1772,7 +1772,10 @@ void Editor::prewarmColdOpenFiles(const std::vector<std::string>& filenames)
 #endif
 }
 
-void Editor::openFile(std::string_view fname, bool notifyLspOnOpen)
+void Editor::openFile(
+    std::string_view fname,
+    bool notifyLspOnOpen,
+    std::optional<HexBuffer::Format> byteFormat)
 {
     locMessage.clear();
     // Normalize path (CRITICAL for buffer matching). Resolve relative paths
@@ -1785,6 +1788,8 @@ void Editor::openFile(std::string_view fname, bool notifyLspOnOpen)
     if(existing >= 0)
     {
         switchToBuffer(existing);
+        if(byteFormat)
+            enableByteEditing(*byteFormat);
         return;
     }
 
@@ -1805,10 +1810,21 @@ void Editor::openFile(std::string_view fname, bool notifyLspOnOpen)
     if(existing >= 0)
     {
         switchToBuffer(existing);
-        //        setStatusMessage("Buffer " + std::to_string(existing + 1) +
-        //        "/" +
-        //                         std::to_string(buffers.size()));
+        if(byteFormat)
+            enableByteEditing(*byteFormat);
         return;
+    }
+
+    std::optional<HexBuffer> hex;
+    if(byteFormat)
+    {
+        hex = HexBuffer::read(path);
+        if(!hex)
+        {
+            setStatusMessage("Cannot read binary file: " + path);
+            return;
+        }
+        hex->format = *byteFormat;
     }
 
     // Reuse a clean unnamed buffer if it exists, otherwise create a new one.
@@ -1816,8 +1832,8 @@ void Editor::openFile(std::string_view fname, bool notifyLspOnOpen)
     for(size_t i = 0; i < buffers.size(); ++i)
     {
         Buffer* buf = buffers[i].get();
-        if(buf->filename.empty() && !buf->dirty && buf->lines.size() == 1 &&
-           buf->lines[0].empty())
+        if(!buf->hex && buf->filename.empty() && !buf->dirty &&
+           buf->lines.size() == 1 && buf->lines[0].empty())
         {
             switchToBuffer((int)i);
             reused = true;
@@ -1829,6 +1845,17 @@ void Editor::openFile(std::string_view fname, bool notifyLspOnOpen)
 
     *filename = path;
     bufferIndexByFilename[path] = currentBufferIndex;
+    if(hex)
+    {
+        currentBuffer->hex = std::move(hex);
+        std::error_code ec;
+        const auto time = fs::last_write_time(path, ec);
+        if(!ec)
+            currentBuffer->lastModificationTime = time;
+        setStatusMessage("");
+        needsFullRedraw = true;
+        return;
+    }
     lines->clear();
 
     std::optional<std::filesystem::file_time_type> loadedModificationTime;
@@ -2026,9 +2053,9 @@ bool Editor::formatBufferForSave()
     return formatBuffer();
 }
 
-void Editor::saveFile()
+bool Editor::saveFile()
 {
-    fileController->saveFile();
+    return fileController->saveFile();
 }
 
 void Editor::checkFileChanges()
@@ -3245,7 +3272,7 @@ void Editor::run()
             }
 #endif
 #ifdef UVIM_ENABLE_CLANGD_LSP
-            if(currentMode != INSERT && !showGitBlame)
+            if(currentMode != INSERT && !showGitBlame && !isByteBuffer())
             {
                 syncClangdDiagnosticsIfNeeded(false);
                 syncMlangSemanticTokensIfNeeded(false);

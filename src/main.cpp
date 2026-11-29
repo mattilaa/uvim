@@ -918,6 +918,8 @@ namespace cli
 {
 constexpr std::string_view kHelp = "--help";
 constexpr std::string_view kVersion = "--version";
+constexpr std::string_view kBin = "--bin";
+constexpr std::string_view kHex = "--hex";
 constexpr std::string_view kConfig = "--config";
 constexpr std::string_view kInitConfig = "--init-config";
 constexpr std::string_view kClangd = "--clangd";
@@ -966,9 +968,11 @@ struct HelpRow
     std::string_view description;
 };
 
-constexpr std::array<HelpRow, 2> kHelpGeneral = {{
+constexpr std::array<HelpRow, 4> kHelpGeneral = {{
     {kHelp, "Show this help and exit"},
     {kVersion, "Show version and exit"},
+    {"-b, --bin", "Open files in the binary bit editor (0s and 1s)"},
+    {kHex, "Open files in the hex editor"},
 }};
 
 constexpr std::array<HelpRow, 3> kHelpConfig = {{
@@ -1069,6 +1073,7 @@ struct Options
 {
     bool showHelp = false;
     bool showVersion = false;
+    std::optional<HexBuffer::Format> byteFormat;
     bool initConfig = false;
     bool logColors = false;
     bool mlangEnableLog = false;
@@ -1250,6 +1255,13 @@ public:
                 continue;
             }
 
+            if(parse_options && (a == "-b" || a == kHex || a == kBin))
+            {
+                opts.byteFormat = a == kHex ? HexBuffer::Format::Hex
+                                            : HexBuffer::Format::Bits;
+                continue;
+            }
+
             if(parse_options && a.rfind("--", 0) == 0)
             {
                 std::string_view key, val;
@@ -1262,6 +1274,10 @@ public:
                 if(key == kHelp)
                 {
                     opts.showHelp = true;
+                }
+                else if(key == "--binary")
+                {
+                    die("unknown option", key);
                 }
                 else if(key == kVersion)
                 {
@@ -2234,6 +2250,19 @@ int main(int argc, char* argv[])
         return 0;
     }
 
+    if(opts.byteFormat)
+    {
+        if(opts.args.empty())
+            die(opts.byteFormat == HexBuffer::Format::Bits
+                    ? "--bin requires a file"
+                    : "--hex requires a file");
+        for(const auto& path : opts.args)
+        {
+            if(!is_regular_file(path))
+                die("not a regular file", path);
+        }
+    }
+
     if(opts.initConfig)
     {
         std::string path = opts.initConfigPath.empty()
@@ -2388,7 +2417,7 @@ int main(int argc, char* argv[])
     if(!opts.args.empty())
     {
         // If first argument is a directory, open file browser when compiled in.
-        if(is_directory(opts.args[0]))
+        if(!opts.byteFormat && is_directory(opts.args[0]))
         {
 #ifdef UVIM_ENABLE_BROWSER_TOOLS
             editor.openFileBrowser(opts.args[0]);
@@ -2399,7 +2428,7 @@ int main(int argc, char* argv[])
             // Open all files as separate buffers
             for(const auto& f : opts.args)
             {
-                editor.openFile(f);
+                editor.openFile(f, !opts.byteFormat, opts.byteFormat);
             }
         }
     }

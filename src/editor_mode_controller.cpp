@@ -342,13 +342,20 @@ void EditorModeController::handleKeypress(int c)
         (char)c,
         static_cast<int>(editor.currentMode));
 
+    if(editor.currentMode == NORMAL && editor.isByteBuffer())
+    {
+        editor.handleByteKey(c);
+        return;
+    }
+
     if(handleEmojiPopupKey(c))
         return;
 
 #ifdef UVIM_ENABLE_SEARCH_TOOLS
     if(c == keyCode(control::ControlKey::CTRL_A) &&
        editor.currentMode != REGEX_SEARCH &&
-       editor.currentMode != GREP_SEARCH && editor.currentMode != DEBUGGER)
+       editor.currentMode != GREP_SEARCH && editor.currentMode != DEBUGGER &&
+       !editor.isByteBuffer())
     {
         if(editor.modeStateMachine)
         {

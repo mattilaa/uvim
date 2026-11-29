@@ -125,6 +125,10 @@ std::string_view commandDocumentation(std::string_view cmd)
         return "Write all buffers and quit";
     if(cmd == "e" || cmd == "edit")
         return "Open file";
+    if(cmd == "hex")
+        return "Toggle hex view for the current buffer. :hex <file> opens a file";
+    if(cmd == "bin")
+        return "Edit bytes as groups of eight bits. :bin <file> opens a file";
     if(cmd == "e%" || cmd == "edit%")
         return "Reload current file";
     if(cmd == "e!%" || cmd == "edit!%")

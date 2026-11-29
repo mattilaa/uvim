@@ -274,6 +274,7 @@ void Theme::rebuildSequences()
     cursor_seq_.clear();
     search_seq_.clear();
     source_mapping_seq_.clear();
+    hex_match_bg_seq_.clear();
     external_source_seq_.clear();
     assembly_selection_seq_.clear();
 #ifdef UVIM_ENABLE_DEBUGGER
@@ -312,6 +313,15 @@ void Theme::rebuildSequences()
     base_seq_ = fgSeq(base_fg_) + bgSeq(base_bg_);
     const Color green{80, 180, 90, true};
     const Color background = base_bg_.set ? base_bg_ : Color{31, 29, 46, true};
+    const int brightness =
+        299 * background.r + 587 * background.g + 114 * background.b;
+    const int opposite = brightness >= 128000 ? 0 : 255;
+    const Color hexMatch{
+        (3 * background.r + opposite) / 4,
+        (3 * background.g + opposite) / 4,
+        (3 * background.b + opposite) / 4,
+        true};
+    hex_match_bg_seq_ = bgSeq(hex_match_bg_.set ? hex_match_bg_ : hexMatch);
     source_mapping_seq_ = bgSeq(
         {(background.r * 3 + green.r) / 4,
          (background.g * 3 + green.g) / 4,
@@ -407,6 +417,11 @@ void Theme::rebuildSequences()
 const std::string& Theme::sourceMapping() const
 {
     return source_mapping_seq_;
+}
+
+const std::string& Theme::hexMatchBackground() const
+{
+    return hex_match_bg_seq_;
 }
 
 const std::string& Theme::assemblySelection() const
@@ -507,6 +522,7 @@ void Theme::applyOverrides(
     set_color("theme.base.foreground", base_fg_);
     set_color("theme.base.bg", base_bg_);
     set_color("theme.base.background", base_bg_);
+    set_color("theme.hex.match_bg", hex_match_bg_);
 
     set_color("theme.ui.dim", ui_dim_);
     set_color("theme.ui.accent", ui_accent_);

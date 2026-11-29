@@ -66,6 +66,13 @@ void EditorDrawingController::refreshScreen()
 {
     editor.modeController->syncModeFromStateMachine();
 
+    if(editor.isByteBuffer() &&
+       (editor.currentMode == NORMAL || editor.currentMode == COMMAND))
+    {
+        editor.drawByteBuffer();
+        return;
+    }
+
     if(editor.diagnosticPopupActive &&
        (*editor.cursorY != editor.diagnosticPopupCursorY ||
         *editor.cursorX != editor.diagnosticPopupCursorX))
