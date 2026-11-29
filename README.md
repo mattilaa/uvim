@@ -112,6 +112,10 @@ Other integrations use the same approach where appropriate:
 
 ## Release notes
 
+### v0.3.6 (unreleased)
+
+- TODO: describe what is new, improved and fixed.
+
 ### v0.3.5 (unreleased)
 
 #### Fixed
