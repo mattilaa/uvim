@@ -476,6 +476,11 @@ The `full` preset is the only preset that includes rendered Markdown by default.
 Use `--enable markdown-render` in a custom build with terminal colors, or pass
 `-DUVIM_ENABLE_MARKDOWN_RENDER=ON` when configuring directly with CMake.
 
+The hex and bit editors are off by default in `embedded` and `vi-real`.
+Toggle **Hex and bit editors** under **Editor Features** in `uvim-config`, or use
+`--enable hex-editor` or `--disable hex-editor` when generating a profile.
+For direct CMake builds, set `UVIM_ENABLE_HEX_EDITOR` to `ON` or `OFF`.
+
 `embedded`, `vi-real`, `vi-min`, and `minimal` select `-Oz`, LTO, dead-code section
 collection, and binary stripping. `basic` and `full` default to Release with
 `-O2`, LTO, and dead-code section collection. Presets are starting points;

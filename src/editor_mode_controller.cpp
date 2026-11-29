@@ -342,11 +342,13 @@ void EditorModeController::handleKeypress(int c)
         (char)c,
         static_cast<int>(editor.currentMode));
 
+#ifdef UVIM_ENABLE_HEX_EDITOR
     if(editor.currentMode == NORMAL && editor.isByteBuffer())
     {
         editor.handleByteKey(c);
         return;
     }
+#endif
 
     if(handleEmojiPopupKey(c))
         return;

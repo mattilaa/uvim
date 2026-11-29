@@ -968,12 +968,14 @@ struct HelpRow
     std::string_view description;
 };
 
-constexpr std::array<HelpRow, 4> kHelpGeneral = {{
+constexpr HelpRow kHelpGeneral[] = {
     {kHelp, "Show this help and exit"},
     {kVersion, "Show version and exit"},
+#ifdef UVIM_ENABLE_HEX_EDITOR
     {"-b, --bin", "Open files in the binary bit editor (0s and 1s)"},
     {kHex, "Open files in the hex editor"},
-}};
+#endif
+};
 
 constexpr std::array<HelpRow, 3> kHelpConfig = {{
     {"--config <path>", "Use custom config path"},
@@ -1257,9 +1259,13 @@ public:
 
             if(parse_options && (a == "-b" || a == kHex || a == kBin))
             {
+#ifdef UVIM_ENABLE_HEX_EDITOR
                 opts.byteFormat = a == kHex ? HexBuffer::Format::Hex
                                             : HexBuffer::Format::Bits;
                 continue;
+#else
+                die("hex and bit editors are disabled in this build", a);
+#endif
             }
 
             if(parse_options && a.rfind("--", 0) == 0)
@@ -2250,6 +2256,7 @@ int main(int argc, char* argv[])
         return 0;
     }
 
+#ifdef UVIM_ENABLE_HEX_EDITOR
     if(opts.byteFormat)
     {
         if(opts.args.empty())
@@ -2262,6 +2269,7 @@ int main(int argc, char* argv[])
                 die("not a regular file", path);
         }
     }
+#endif
 
     if(opts.initConfig)
     {

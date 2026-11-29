@@ -233,11 +233,6 @@ bool HexBuffer::write(const std::filesystem::path& path) const
     return false;
 }
 
-bool Editor::isByteBuffer() const
-{
-    return currentBuffer && currentBuffer->hex.has_value();
-}
-
 void Editor::toggleByteView(HexBuffer::Format format)
 {
     if(isByteBuffer() && currentBuffer->hex->format == format)

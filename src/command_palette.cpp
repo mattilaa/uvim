@@ -110,8 +110,10 @@ std::vector<Entry> builtinActions()
         {"ls", "buffers"}));
 #endif
     a.push_back(ex("Open file\xE2\x80\xA6", {"e", "edit"}, true));
+#ifdef UVIM_ENABLE_HEX_EDITOR
     a.push_back(ex("Toggle hex view", {"hex"}));
     a.push_back(ex("Toggle binary bit view", {"bin"}));
+#endif
     a.push_back(keys(
         "Next buffer",
         "Ctrl-L",

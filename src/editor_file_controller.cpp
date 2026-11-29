@@ -161,6 +161,7 @@ bool EditorFileController::saveFile()
         return false;
     }
 
+#ifdef UVIM_ENABLE_HEX_EDITOR
     if(auto& hex = editor.currentBuffer->hex)
     {
         const auto path = EditorPathUtilities::resolveEditorPath(*filename);
@@ -181,6 +182,7 @@ bool EditorFileController::saveFile()
             *filename + "\"");
         return true;
     }
+#endif
 
     if(editor.formatOnSave)
         editor.formatBufferForSave();
@@ -306,6 +308,7 @@ void EditorFileController::reloadCurrentFile()
     if(!editor.currentBuffer || filename->empty())
         return;
 
+#ifdef UVIM_ENABLE_HEX_EDITOR
     if(auto& hex = editor.currentBuffer->hex)
     {
         auto loaded = HexBuffer::read(*filename);
@@ -331,6 +334,7 @@ void EditorFileController::reloadCurrentFile()
         editor.setStatusMessage("File reloaded from disk");
         return;
     }
+#endif
 
     int savedCursorX = *cursorX;
     int savedCursorY = *cursorY;

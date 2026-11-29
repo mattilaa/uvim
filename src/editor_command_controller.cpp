@@ -659,8 +659,10 @@ std::vector<std::string> Editor::getCommandCompletionsImpl(
         "edit%",
         "e!%",
         "edit!%",
+#ifdef UVIM_ENABLE_HEX_EDITOR
         "hex",
         "bin",
+#endif
         "enew",
         "bn",
         "bnext",
@@ -819,8 +821,10 @@ std::vector<std::string> Editor::getHelpCompletionsImpl(std::string_view prefix)
          "navigation",
          "editing",
          "files",
+#ifdef UVIM_ENABLE_HEX_EDITOR
          "hex",
          "bin",
+#endif
          "filebrowser",
          "run",
          "buffers",

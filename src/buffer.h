@@ -14,7 +14,9 @@
 struct Buffer
 {
     std::vector<std::string> lines;
+#ifdef UVIM_ENABLE_HEX_EDITOR
     std::optional<HexBuffer> hex;
+#endif
     std::string filename;
     bool dirty = false;
     std::filesystem::file_time_type lastModificationTime{};
@@ -72,10 +74,21 @@ struct Buffer
         return hash;
     }
 
+    bool isByteBuffer() const
+    {
+#ifdef UVIM_ENABLE_HEX_EDITOR
+        return hex.has_value();
+#else
+        return false;
+#endif
+    }
+
     bool matchesSavedContent() const
     {
+#ifdef UVIM_ENABLE_HEX_EDITOR
         if(hex)
             return !hex->isDirty();
+#endif
         if(savedUndoIndex >= 0 &&
            savedUndoIndex < static_cast<int>(undoStack.size()) &&
            undoStack[savedUndoIndex].lines == lines)
@@ -87,11 +100,13 @@ struct Buffer
 
     void reconcileDirtyWithSavedContent()
     {
+#ifdef UVIM_ENABLE_HEX_EDITOR
         if(hex)
         {
             dirty = hex->isDirty();
             return;
         }
+#endif
         const bool hasSavedUndoState =
             savedUndoIndex >= 0 &&
             savedUndoIndex < static_cast<int>(undoStack.size());

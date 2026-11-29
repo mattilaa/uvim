@@ -503,7 +503,7 @@ bool replaceProject(
             found == existingBuffers.end() ? -1 : found->second;
         if(existing >= 0)
         {
-            if(editor.buffers[existing]->hex)
+            if(editor.buffers[existing]->isByteBuffer())
                 continue;
             source = editor.buffers[existing]->lines;
         }

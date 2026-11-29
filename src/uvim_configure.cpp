@@ -289,6 +289,7 @@ struct Config
     bool colorTools = true;
     bool terminalColors = true;
     bool markdownRender = true;
+    bool hexEditor = true;
     bool embeddedColors = false;
     bool modernKeybindings = true;
     bool multiPaneSplits = true;
@@ -331,6 +332,7 @@ bool operator==(const Config& lhs, const Config& rhs)
            lhs.colorTools == rhs.colorTools &&
            lhs.terminalColors == rhs.terminalColors &&
            lhs.markdownRender == rhs.markdownRender &&
+           lhs.hexEditor == rhs.hexEditor &&
            lhs.embeddedColors == rhs.embeddedColors &&
            lhs.modernKeybindings == rhs.modernKeybindings &&
            lhs.multiPaneSplits == rhs.multiPaneSplits &&
@@ -667,6 +669,7 @@ void apply_feature_set(Config& cfg)
     cfg.minimal = false;
     cfg.embeddedColors = false;
     cfg.markdownRender = kFeatureSets[cfg.featureSet] == "full";
+    cfg.hexEditor = cfg.featureSet != 0 && cfg.featureSet != 5;
     cfg.browserTools = true;
     cfg.auxiliaryViews = true;
     cfg.debugger = cfg.featureSet >= 2;
@@ -1064,6 +1067,14 @@ std::vector<Section> make_sections()
            {},
            "Build switch for ANSI UI and syntax coloring. vi-real disables "
            "this for a plain terminal editor."},
+          {ItemKind::Toggle,
+           "Hex and bit editors",
+           "UVIM_ENABLE_HEX_EDITOR",
+           &Config::hexEditor,
+           nullptr,
+           {},
+           "View and edit raw bytes with :hex and :bin. Disable this for a "
+           "smaller executable. Off by default in embedded and vi-real."},
           {ItemKind::Toggle,
            "Rendered Markdown",
            "UVIM_ENABLE_MARKDOWN_RENDER",
@@ -2016,6 +2027,8 @@ bool apply_config_value(
         cfg.terminalColors = parse_bool(value).value_or(cfg.terminalColors);
     else if(key == "markdown_render")
         cfg.markdownRender = parse_bool(value).value_or(cfg.markdownRender);
+    else if(key == "hex_editor")
+        cfg.hexEditor = parse_bool(value).value_or(cfg.hexEditor);
     else if(key == "modern_keybindings")
         cfg.modernKeybindings =
             parse_bool(value).value_or(cfg.modernKeybindings);
@@ -2187,6 +2200,7 @@ bool write_config_file(
     file << "embedded_colors=" << bool_value(cfg.embeddedColors) << "\n";
     file << "terminal_colors=" << bool_value(cfg.terminalColors) << "\n";
     file << "markdown_render=" << bool_value(cfg.markdownRender) << "\n";
+    file << "hex_editor=" << bool_value(cfg.hexEditor) << "\n";
     file << "modern_keybindings=" << bool_value(cfg.modernKeybindings) << "\n";
     file << "multi_pane_splits=" << bool_value(cfg.multiPaneSplits) << "\n";
     file << "per_pane_lsp=" << bool_value(cfg.perPaneLsp) << "\n";
@@ -2411,7 +2425,7 @@ void print_help(std::ostream& out)
            "auxiliary-views, "
            "debugger, asm-view, asm-docs,\n"
         << "  git, search, formatters, clipboard,\n"
-        << "  struct-size, color-tools, terminal-colors, markdown-render, "
+        << "  struct-size, color-tools, terminal-colors, hex-editor, markdown-render, "
            "embedded-colors, tests, "
            "compile-commands, "
            "modern-keybindings, multi-pane-splits, per-pane-lsp,\n"
@@ -2505,6 +2519,8 @@ bool set_feature(
         cfg.terminalColors = enabled;
     else if(equals_ci(name, "markdown-render"))
         cfg.markdownRender = enabled;
+    else if(equals_ci(name, "hex-editor"))
+        cfg.hexEditor = enabled;
     else if(
         equals_ci(name, "modern-keybindings") ||
         equals_ci(name, "modern-keys") || equals_ci(name, "convenience-keys") ||

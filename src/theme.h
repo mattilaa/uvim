@@ -43,7 +43,9 @@ public:
     const std::string& searchMatch() const;
     // Subtle background tint; preserves the syntax foreground colors.
     const std::string& sourceMapping() const;
+#ifdef UVIM_ENABLE_HEX_EDITOR
     const std::string& hexMatchBackground() const;
+#endif
     const std::string& externalSource() const;
     // Persistent source range represented by a filtered assembly view.
     const std::string& assemblySelection() const;
@@ -86,7 +88,9 @@ public:
 private:
     Color base_fg_;
     Color base_bg_;
+#ifdef UVIM_ENABLE_HEX_EDITOR
     Color hex_match_bg_;
+#endif
 
     Color asm_external_bg_;
     Color asm_selection_bg_;
@@ -121,7 +125,9 @@ private:
     std::string cursor_seq_;
     std::string search_seq_;
     std::string source_mapping_seq_;
+#ifdef UVIM_ENABLE_HEX_EDITOR
     std::string hex_match_bg_seq_;
+#endif
     std::string external_source_seq_;
     std::string assembly_selection_seq_;
     std::string status_bar_seq_;

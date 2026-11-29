@@ -100,6 +100,12 @@ option(UVIM_ENABLE_STRUCT_SIZE_POPUP "Build compiler-based struct/variable size 
 option(UVIM_ENABLE_COLOR_TOOLS "Build ANSI color picker and RGB selector tools" ON)
 option(UVIM_ENABLE_TERMINAL_COLORS "Build ANSI terminal coloring for UI and syntax highlighting" ON)
 option(UVIM_ENABLE_MARKDOWN_RENDER "Build the rendered Markdown editing view" OFF)
+if(UVIM_MINIMAL)
+    set(_uvim_hex_editor_default OFF)
+else()
+    set(_uvim_hex_editor_default ON)
+endif()
+option(UVIM_ENABLE_HEX_EDITOR "Build the hex and binary bit editors" ${_uvim_hex_editor_default})
 option(UVIM_ENABLE_MODERN_KEYBINDINGS "Build non-vi convenience keybindings such as leader buffer/split shortcuts and Ctrl-Shift-h/j/k/l pane focus" ON)
 option(UVIM_ENABLE_MULTI_PANE_SPLITS "Build nested multi-pane split support instead of the older single split pair" ON)
 option(UVIM_ENABLE_PER_PANE_LSP "Refresh and draw LSP diagnostics/semantic state for each visible split pane" ON)
@@ -273,7 +279,6 @@ set(UVIM_CORE_SOURCES
     src/editor_buffer_view.cpp
     src/editor_editing_controller.cpp
     src/editor_file_controller.cpp
-    src/editor_hex.cpp
     src/editor_file_type_controller.cpp
     src/editor_indent_controller.cpp
     src/editor_lsp_controller.cpp
@@ -338,6 +343,10 @@ set(UVIM_CORE_SOURCES
     src/task_queue.cpp
     src/editor_tasks.cpp
 )
+
+if(UVIM_ENABLE_HEX_EDITOR)
+    list(APPEND UVIM_CORE_SOURCES src/editor_hex.cpp)
+endif()
 
 if(NOT UVIM_MINIMAL)
     list(APPEND UVIM_CORE_SOURCES
@@ -647,6 +656,7 @@ uvim_status_bool("struct size popup" UVIM_ENABLE_STRUCT_SIZE_POPUP)
 uvim_status_bool("color tools" UVIM_ENABLE_COLOR_TOOLS)
 uvim_status_bool("terminal colors" UVIM_ENABLE_TERMINAL_COLORS)
 uvim_status_bool("rendered Markdown" UVIM_ENABLE_MARKDOWN_RENDER)
+uvim_status_bool("hex and bit editors" UVIM_ENABLE_HEX_EDITOR)
 uvim_status_bool("modern keybindings" UVIM_ENABLE_MODERN_KEYBINDINGS)
 uvim_status_bool("multi-pane splits" UVIM_ENABLE_MULTI_PANE_SPLITS)
 uvim_status_bool("per-pane LSP" UVIM_ENABLE_PER_PANE_LSP)
@@ -930,6 +940,9 @@ endif()
 if(UVIM_ENABLE_MARKDOWN_RENDER)
     target_compile_definitions(uvim PRIVATE UVIM_ENABLE_MARKDOWN_RENDER=1)
 endif()
+if(UVIM_ENABLE_HEX_EDITOR)
+    target_compile_definitions(uvim PRIVATE UVIM_ENABLE_HEX_EDITOR=1)
+endif()
 if(UVIM_ENABLE_MODERN_KEYBINDINGS)
     target_compile_definitions(uvim PRIVATE UVIM_ENABLE_MODERN_KEYBINDINGS=1)
 endif()
@@ -1199,6 +1212,9 @@ if(UVIM_BUILD_TESTS)
     if(UVIM_ENABLE_MARKDOWN_RENDER)
         target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_MARKDOWN_RENDER=1)
     endif()
+    if(UVIM_ENABLE_HEX_EDITOR)
+        target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_HEX_EDITOR=1)
+    endif()
     if(UVIM_ENABLE_MODERN_KEYBINDINGS)
         target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_MODERN_KEYBINDINGS=1)
     endif()
@@ -1251,6 +1267,12 @@ if(UVIM_BUILD_TESTS)
             "-DUVIM_CONFIG=$<TARGET_FILE:uvim-config>"
             "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/markdown profiles"
             -P ${CMAKE_SOURCE_DIR}/tests/markdown_build_profiles_test.cmake)
+
+    add_test(NAME hex_editor_build_profiles
+        COMMAND ${CMAKE_COMMAND}
+            "-DUVIM_CONFIG=$<TARGET_FILE:uvim-config>"
+            "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/hex editor profiles"
+            -P ${CMAKE_SOURCE_DIR}/tests/hex_editor_build_profiles_test.cmake)
 
     # `uvim --version` must print the release version; release tags
     # (vMAJOR.MINOR.PATCH) are checked against it by the release scripts.

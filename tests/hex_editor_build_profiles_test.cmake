@@ -1,0 +1,30 @@
+if(NOT DEFINED UVIM_CONFIG OR NOT DEFINED TEST_DIRECTORY)
+    message(FATAL_ERROR "UVIM_CONFIG and TEST_DIRECTORY are required")
+endif()
+
+function(check_hex_editor_profile name expected)
+    set(directory "${TEST_DIRECTORY}/${name}")
+    execute_process(
+        COMMAND "${UVIM_CONFIG}" ${ARGN} --build-dir "${directory}"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT "${result}" STREQUAL "0")
+        message(FATAL_ERROR "${name}: ${output}\n${error}")
+    endif()
+    file(READ "${directory}/uvim_config_cache.cmake" cache)
+    file(READ "${directory}/uvim-config.conf" config)
+    if(NOT cache MATCHES "set\\(UVIM_ENABLE_HEX_EDITOR ${expected} CACHE BOOL"
+       OR NOT config MATCHES "hex_editor=${expected}")
+        message(FATAL_ERROR "${name}: expected hex and bit editors ${expected}")
+    endif()
+endfunction()
+
+foreach(preset IN ITEMS embedded vi-real)
+    check_hex_editor_profile("${preset}" OFF --preset "${preset}")
+endforeach()
+foreach(preset IN ITEMS vi-min minimal basic full)
+    check_hex_editor_profile("${preset}" ON --preset "${preset}")
+endforeach()
+check_hex_editor_profile(disabled OFF --preset full --disable hex-editor)
+check_hex_editor_profile(enabled ON --preset embedded --enable hex-editor)
+check_hex_editor_profile(imported_on ON --import "${TEST_DIRECTORY}/enabled/uvim-config.conf")
+check_hex_editor_profile(imported_off OFF --import "${TEST_DIRECTORY}/disabled/uvim-config.conf")

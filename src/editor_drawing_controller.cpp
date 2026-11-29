@@ -66,12 +66,14 @@ void EditorDrawingController::refreshScreen()
 {
     editor.modeController->syncModeFromStateMachine();
 
+#ifdef UVIM_ENABLE_HEX_EDITOR
     if(editor.isByteBuffer() &&
        (editor.currentMode == NORMAL || editor.currentMode == COMMAND))
     {
         editor.drawByteBuffer();
         return;
     }
+#endif
 
     if(editor.diagnosticPopupActive &&
        (*editor.cursorY != editor.diagnosticPopupCursorY ||

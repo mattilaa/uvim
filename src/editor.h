@@ -178,8 +178,13 @@ public:
         std::string_view filename,
         bool notifyLspOnOpen = true,
         std::optional<HexBuffer::Format> byteFormat = std::nullopt);
+#ifdef UVIM_ENABLE_HEX_EDITOR
     void toggleByteView(HexBuffer::Format format);
-    bool isByteBuffer() const;
+#endif
+    bool isByteBuffer() const
+    {
+        return currentBuffer && currentBuffer->isByteBuffer();
+    }
     bool prewarmColdOpenFile(std::string_view filename);
     void prewarmColdOpenFiles(const std::vector<std::string>& filenames);
 
@@ -1429,10 +1434,12 @@ private:
     friend class EditorIndentController;
     friend class EditorLspController;
     friend class EditorModeController;
+#ifdef UVIM_ENABLE_HEX_EDITOR
     void enableByteEditing(HexBuffer::Format format);
     void disableByteEditing();
     void handleByteKey(int key);
     void drawByteBuffer();
+#endif
     friend class EditorOperatorController;
     friend class EditorReferencesController;
     friend class EditorSplitController;

@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#ifdef UVIM_ENABLE_HEX_EDITOR
 namespace
 {
 bool isByteViewCommand(std::string_view command)
@@ -71,6 +72,7 @@ bool isByteViewCommand(std::string_view command)
     return std::ranges::find(commands, name) != std::end(commands);
 }
 } // namespace
+#endif
 
 void EditorCommandController::executeCommand(std::string_view cmd)
 {
@@ -83,6 +85,7 @@ void EditorCommandController::executeCommand(std::string_view cmd)
 
     command::execution::CommandRequest
         request{std::string(cmd), editor::helper::trim_view(cmd)};
+#ifdef UVIM_ENABLE_HEX_EDITOR
     const auto separator = request.trimmed.find(' ');
     const auto name = request.trimmed.substr(0, separator);
     if(name == "hex" || name == "bin")
@@ -105,6 +108,7 @@ void EditorCommandController::executeCommand(std::string_view cmd)
         return;
     }
 
+#endif
     static const std::vector<
         std::unique_ptr<command::execution::EditorExecutionCommand>>
         commands = command::execution::buildCommands();

@@ -53,8 +53,10 @@ std::vector<std::string> helpSearchTopics()
         "navigation",
         "editing",
         "files",
+#ifdef UVIM_ENABLE_HEX_EDITOR
         "hex",
         "bin",
+#endif
         "filebrowser",
         "run",
         "buffers",
@@ -150,10 +152,12 @@ std::string helpTopicDescription(const std::string& topic)
         return "Editing text";
     if(topic == "files")
         return "File operations";
+#ifdef UVIM_ENABLE_HEX_EDITOR
     if(topic == "hex")
         return "View and edit binary files";
     if(topic == "bin")
         return "View and edit bytes as groups of eight bits";
+#endif
     if(topic == "filebrowser")
         return "File browser keys and commands";
     if(topic == "run")
@@ -1400,10 +1404,12 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:w <file>`       - Save to specific file",
             "  `:e <file>`       - Open file",
             "  `:edit <file>`    - Open file",
+#ifdef UVIM_ENABLE_HEX_EDITOR
             "  `:hex`            - Toggle hex and text views (`:help hex`)",
             "  `:hex <file>`     - Open a file in hex view",
             "  `:bin`            - Toggle the binary bit view (`:help bin`)",
             "  `:bin <file>`     - Open a file in binary bit view",
+#endif
             "  `:e .`            - Open file browser for current directory",
             "  `:e%` or `:edit%` - Reload current file",
             "  `:e!%` or `:edit!%` - Force reload current file",
@@ -2153,8 +2159,10 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:q`        - Quit (fails if unsaved)",
             "  `:q!`       - Force quit",
             "  `:wq`/`:x`  - Save and quit",
+#ifdef UVIM_ENABLE_HEX_EDITOR
             "  `:hex`      - Toggle hex and text views (`:help hex`)",
             "  `:bin`      - Toggle the binary bit view (`:help bin`)",
+#endif
             "",
             "NORMAL MODE:",
             "  `:e .`           - File browser",
@@ -2177,6 +2185,7 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `Q`     - Exit browser and save pane layout",
         };
     }
+#ifdef UVIM_ENABLE_HEX_EDITOR
     else if(topic_lower == "hex" || topic_lower == "bin")
     {
         if(topic_lower == "bin")
@@ -2237,6 +2246,7 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "under `[theme.hex]` in your theme.",
         });
     }
+#endif
     else if(topic_lower == "buffers")
     {
         lines = {
@@ -2932,8 +2942,10 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:help navigation`",
             "  `:help editing`",
             "  `:help files`",
+#ifdef UVIM_ENABLE_HEX_EDITOR
             "  `:help hex`",
             "  `:help bin`",
+#endif
             "  `:help filebrowser`",
             "  `:help run`",
             "  `:help windows`",

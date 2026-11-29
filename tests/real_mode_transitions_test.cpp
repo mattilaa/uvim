@@ -982,7 +982,11 @@ TEST(RealModeTransitionsTest, HelpCommandReferenceMatchesCurrentCommands)
     EXPECT_FALSE(contains_help_text(commands->lines, ":tabc"));
     EXPECT_FALSE(contains_help_text(commands->lines, ":tabclose"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":e ."));
+#ifdef UVIM_ENABLE_HEX_EDITOR
     EXPECT_TRUE(contains_help_text(commands->lines, ":hex <file>"));
+#else
+    EXPECT_FALSE(contains_help_text(commands->lines, ":hex <file>"));
+#endif
     EXPECT_TRUE(contains_help_text(commands->lines, ":edit!%"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":qw!"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":se"));
@@ -1002,7 +1006,9 @@ TEST(RealModeTransitionsTest, HelpCommandReferenceMatchesCurrentCommands)
     EXPECT_FALSE(contains_help_text(files->lines, ":Ex"));
     EXPECT_FALSE(contains_help_text(files->lines, ":Explore"));
     EXPECT_TRUE(contains_help_text(files->lines, ":e ."));
+#ifdef UVIM_ENABLE_HEX_EDITOR
     EXPECT_TRUE(contains_help_text(files->lines, ":help hex"));
+#endif
 
     dispatch_command(sm, "h filebrowser");
     auto* filebrowser = sm.getState<HelpMode>();
@@ -1012,6 +1018,7 @@ TEST(RealModeTransitionsTest, HelpCommandReferenceMatchesCurrentCommands)
     EXPECT_TRUE(contains_help_text(filebrowser->lines, ":vs"));
 }
 
+#ifdef UVIM_ENABLE_HEX_EDITOR
 TEST(RealModeTransitionsTest, HexHelpIsDiscoverableAndOpensFromHexView)
 {
     Editor editor = Editor::createForTests();
@@ -1040,6 +1047,7 @@ TEST(RealModeTransitionsTest, HexHelpIsDiscoverableAndOpensFromHexView)
     sm.dispatch('q');
     EXPECT_TRUE(editor.isByteBuffer());
 }
+#endif
 
 TEST(RealModeTransitionsTest, HelpModeRunsEditorCommandsAndKeepsHelpCommands)
 {

@@ -1775,7 +1775,7 @@ void Editor::prewarmColdOpenFiles(const std::vector<std::string>& filenames)
 void Editor::openFile(
     std::string_view fname,
     bool notifyLspOnOpen,
-    std::optional<HexBuffer::Format> byteFormat)
+    [[maybe_unused]] std::optional<HexBuffer::Format> byteFormat)
 {
     locMessage.clear();
     // Normalize path (CRITICAL for buffer matching). Resolve relative paths
@@ -1788,8 +1788,10 @@ void Editor::openFile(
     if(existing >= 0)
     {
         switchToBuffer(existing);
+#ifdef UVIM_ENABLE_HEX_EDITOR
         if(byteFormat)
             enableByteEditing(*byteFormat);
+#endif
         return;
     }
 
@@ -1810,11 +1812,14 @@ void Editor::openFile(
     if(existing >= 0)
     {
         switchToBuffer(existing);
+#ifdef UVIM_ENABLE_HEX_EDITOR
         if(byteFormat)
             enableByteEditing(*byteFormat);
+#endif
         return;
     }
 
+#ifdef UVIM_ENABLE_HEX_EDITOR
     std::optional<HexBuffer> hex;
     if(byteFormat)
     {
@@ -1826,13 +1831,14 @@ void Editor::openFile(
         }
         hex->format = *byteFormat;
     }
+#endif
 
     // Reuse a clean unnamed buffer if it exists, otherwise create a new one.
     bool reused = false;
     for(size_t i = 0; i < buffers.size(); ++i)
     {
         Buffer* buf = buffers[i].get();
-        if(!buf->hex && buf->filename.empty() && !buf->dirty &&
+        if(!buf->isByteBuffer() && buf->filename.empty() && !buf->dirty &&
            buf->lines.size() == 1 && buf->lines[0].empty())
         {
             switchToBuffer((int)i);
@@ -1845,6 +1851,7 @@ void Editor::openFile(
 
     *filename = path;
     bufferIndexByFilename[path] = currentBufferIndex;
+#ifdef UVIM_ENABLE_HEX_EDITOR
     if(hex)
     {
         currentBuffer->hex = std::move(hex);
@@ -1856,6 +1863,7 @@ void Editor::openFile(
         needsFullRedraw = true;
         return;
     }
+#endif
     lines->clear();
 
     std::optional<std::filesystem::file_time_type> loadedModificationTime;
