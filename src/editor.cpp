@@ -1772,7 +1772,10 @@ void Editor::prewarmColdOpenFiles(const std::vector<std::string>& filenames)
 #endif
 }
 
-void Editor::openFile(std::string_view fname, bool notifyLspOnOpen, bool binary)
+void Editor::openFile(
+    std::string_view fname,
+    bool notifyLspOnOpen,
+    std::optional<HexBuffer::Format> byteFormat)
 {
     locMessage.clear();
     // Normalize path (CRITICAL for buffer matching). Resolve relative paths
@@ -1785,8 +1788,8 @@ void Editor::openFile(std::string_view fname, bool notifyLspOnOpen, bool binary)
     if(existing >= 0)
     {
         switchToBuffer(existing);
-        if(binary)
-            enableHexEditing();
+        if(byteFormat)
+            enableByteEditing(*byteFormat);
         return;
     }
 
@@ -1807,13 +1810,13 @@ void Editor::openFile(std::string_view fname, bool notifyLspOnOpen, bool binary)
     if(existing >= 0)
     {
         switchToBuffer(existing);
-        if(binary)
-            enableHexEditing();
+        if(byteFormat)
+            enableByteEditing(*byteFormat);
         return;
     }
 
     std::optional<HexBuffer> hex;
-    if(binary)
+    if(byteFormat)
     {
         hex = HexBuffer::read(path);
         if(!hex)
@@ -1821,6 +1824,7 @@ void Editor::openFile(std::string_view fname, bool notifyLspOnOpen, bool binary)
             setStatusMessage("Cannot read binary file: " + path);
             return;
         }
+        hex->format = *byteFormat;
     }
 
     // Reuse a clean unnamed buffer if it exists, otherwise create a new one.
@@ -3268,7 +3272,7 @@ void Editor::run()
             }
 #endif
 #ifdef UVIM_ENABLE_CLANGD_LSP
-            if(currentMode != INSERT && !showGitBlame && !isHexBuffer())
+            if(currentMode != INSERT && !showGitBlame && !isByteBuffer())
             {
                 syncClangdDiagnosticsIfNeeded(false);
                 syncMlangSemanticTokensIfNeeded(false);

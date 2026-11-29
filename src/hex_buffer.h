@@ -8,6 +8,12 @@
 
 struct HexBuffer
 {
+    enum class Format
+    {
+        Hex,
+        Bits
+    };
+
     enum class Input
     {
         Navigate,
@@ -26,8 +32,10 @@ struct HexBuffer
     std::size_t cursor = 0;
     std::size_t topRow = 0;
     bool ascii = false;
+    Format format = Format::Hex;
     Input input = Input::Navigate;
-    int highNibble = -1;
+    unsigned pendingValue = 0;
+    int pendingDigits = 0;
 
     void record(Edit change);
     void undo();

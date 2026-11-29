@@ -342,9 +342,9 @@ void EditorModeController::handleKeypress(int c)
         (char)c,
         static_cast<int>(editor.currentMode));
 
-    if(editor.currentMode == NORMAL && editor.isHexBuffer())
+    if(editor.currentMode == NORMAL && editor.isByteBuffer())
     {
-        editor.handleHexKey(c);
+        editor.handleByteKey(c);
         return;
     }
 
@@ -355,7 +355,7 @@ void EditorModeController::handleKeypress(int c)
     if(c == keyCode(control::ControlKey::CTRL_A) &&
        editor.currentMode != REGEX_SEARCH &&
        editor.currentMode != GREP_SEARCH && editor.currentMode != DEBUGGER &&
-       !editor.isHexBuffer())
+       !editor.isByteBuffer())
     {
         if(editor.modeStateMachine)
         {

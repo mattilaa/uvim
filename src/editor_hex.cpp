@@ -42,30 +42,52 @@ bool isPrintableAscii(int byte)
     return byte >= 0x20 && byte <= 0x7e;
 }
 
-struct HexLayout
+int bitsPerDigit(HexBuffer::Format format)
+{
+    return format == HexBuffer::Format::Bits ? 1 : 4;
+}
+
+void appendDigits(std::string& output, unsigned value, int count, int bits)
+{
+    const unsigned mask = (1u << bits) - 1;
+    for(int digit = count - 1; digit >= 0; --digit)
+        output += digits[(value >> (digit * bits)) & mask];
+}
+
+struct ByteLayout
 {
     std::size_t offsetWidth;
     std::size_t bytesPerRow;
+    int digitsPerByte;
 
-    std::size_t hexStart() const
+    std::size_t numberStart() const
     {
         return offsetWidth + 2;
     }
 
     std::size_t asciiStart() const
     {
-        return hexStart() + bytesPerRow * 3 + 2;
+        return numberStart() + bytesPerRow * groupWidth() + 2;
+    }
+
+    std::size_t groupWidth() const
+    {
+        return digitsPerByte + 1;
     }
 };
 
-HexLayout layoutFor(int columns, std::size_t size)
+ByteLayout layoutFor(int columns, const HexBuffer& buffer)
 {
-    const int offsetWidth = static_cast<int>(hexOffset(size).size());
-    // Each byte takes two digits, a space and one ASCII cell.
-    const int count = std::clamp((columns - offsetWidth - 5) / 4, 1, 16);
+    const int offsetWidth =
+        static_cast<int>(hexOffset(buffer.bytes.size()).size());
+    const int digitCount = 8 / bitsPerDigit(buffer.format);
+    // Each byte takes its digits, a space and one ASCII cell.
+    const int count =
+        std::clamp((columns - offsetWidth - 5) / (digitCount + 2), 1, 16);
     return {
         static_cast<std::size_t>(offsetWidth),
-        static_cast<std::size_t>(count)};
+        static_cast<std::size_t>(count),
+        digitCount};
 }
 
 std::size_t lastOffset(const HexBuffer& hex)
@@ -75,7 +97,7 @@ std::size_t lastOffset(const HexBuffer& hex)
     return hex.bytes.size() - 1;
 }
 
-void appendHexColumn(
+void appendByteColumn(
     std::string& output,
     std::string_view text,
     std::size_t columns,
@@ -208,20 +230,42 @@ bool HexBuffer::write(const std::filesystem::path& path) const
     return false;
 }
 
-bool Editor::isHexBuffer() const
+bool Editor::isByteBuffer() const
 {
     return currentBuffer && currentBuffer->hex.has_value();
 }
 
-void Editor::enableHexEditing()
+void Editor::toggleByteView(HexBuffer::Format format)
 {
-    if(isHexBuffer())
+    if(isByteBuffer() && currentBuffer->hex->format == format)
+        disableByteEditing();
+    else
+        enableByteEditing(format);
+}
+
+void Editor::enableByteEditing(HexBuffer::Format format)
+{
+    if(isByteBuffer())
+    {
+        auto& hex = *currentBuffer->hex;
+        if(hex.format != format)
+        {
+            hex.format = format;
+            hex.pendingDigits = 0;
+            hex.pendingValue = 0;
+            hex.input = HexBuffer::Input::Navigate;
+            hex.cursor = std::min(hex.cursor, lastOffset(hex));
+            needsFullRedraw = true;
+            setStatusMessage("");
+        }
         return;
+    }
     if(!currentBuffer)
         createNewBuffer();
     if(*dirty)
     {
-        setStatusMessage("Save the current buffer before opening it in hex");
+        setStatusMessage(
+            "Save the current buffer before opening the byte view");
         return;
     }
     if(filename->empty())
@@ -239,6 +283,7 @@ void Editor::enableHexEditing()
         setStatusMessage("Cannot read binary file: " + *filename);
         return;
     }
+    currentBuffer->hex->format = format;
     *lines = {""};
     *cursorX = *cursorY = *offsetX = *offsetY = *wantedX = 0;
     currentBuffer->undoStack.clear();
@@ -249,13 +294,15 @@ void Editor::enableHexEditing()
     setStatusMessage("");
 }
 
-void Editor::disableHexEditing()
+void Editor::disableByteEditing()
 {
     const auto& hex = *currentBuffer->hex;
     if(hex.isDirty())
     {
         setStatusMessage(
-            "Save hex edits with :w before returning to text view");
+            hex.format == HexBuffer::Format::Hex
+                ? "Save hex edits with :w before returning to text view"
+                : "Save binary edits with :w before returning to text view");
         return;
     }
 
@@ -302,17 +349,19 @@ void Editor::disableHexEditing()
     setStatusMessage("");
 }
 
-void Editor::handleHexKey(int key)
+void Editor::handleByteKey(int key)
 {
     auto& hex = *currentBuffer->hex;
     using Input = HexBuffer::Input;
     using Key = navigation::NavigationKey;
-    const std::size_t stride =
-        layoutFor(screenCols, hex.bytes.size()).bytesPerRow;
+    const auto layout = layoutFor(screenCols, hex);
+    const std::size_t stride = layout.bytesPerRow;
     const std::size_t last = lastOffset(hex);
     const std::size_t page = stride * static_cast<std::size_t>(screenRows);
     const bool navigating = hex.input == Input::Navigate;
     const int digit = hexDigit(key);
+    const int bits = bitsPerDigit(hex.format);
+    const bool validDigit = digit >= 0 && digit < (1 << bits);
 
     if(key == keyCode(control::ControlKey::ESC))
         hex.input = Input::Navigate;
@@ -374,17 +423,19 @@ void Editor::handleHexKey(int key)
             break;
         }
     }
-    else if((hex.ascii && isPrintableAscii(key)) || (!hex.ascii && digit >= 0))
+    else if(hex.ascii ? isPrintableAscii(key) : validDigit)
     {
         if(hex.input == Input::Replace && hex.cursor == hex.bytes.size())
             return;
-        if(!hex.ascii && hex.highNibble < 0)
+        if(!hex.ascii)
         {
-            hex.highNibble = digit;
-            return;
+            hex.pendingValue =
+                (hex.pendingValue << bits) | static_cast<unsigned>(digit);
+            if(++hex.pendingDigits < layout.digitsPerByte)
+                return;
         }
-        const char byte =
-            static_cast<char>(hex.ascii ? key : (hex.highNibble << 4) | digit);
+        const char byte = hex.ascii ? static_cast<char>(key)
+                                    : static_cast<char>(hex.pendingValue);
         const std::optional<char> before =
             hex.input == Input::Replace ? std::optional{hex.bytes[hex.cursor]}
                                         : std::nullopt;
@@ -394,17 +445,20 @@ void Editor::handleHexKey(int key)
     else
         return;
 
-    hex.highNibble = -1;
+    hex.pendingDigits = 0;
+    hex.pendingValue = 0;
     hex.cursor = std::min(hex.cursor, lastOffset(hex));
     *dirty = hex.isDirty();
 }
 
-void Editor::drawHexBuffer()
+void Editor::drawByteBuffer()
 {
     auto& hex = *currentBuffer->hex;
-    const auto layout = layoutFor(screenCols, hex.bytes.size());
+    const auto layout = layoutFor(screenCols, hex);
     const std::size_t stride = layout.bytesPerRow;
     const auto columns = static_cast<std::size_t>(screenCols);
+    const bool binary = hex.format == HexBuffer::Format::Bits;
+    const int digitBits = bitsPerDigit(hex.format);
     const std::string_view border = utf8Mode ? "│" : "|";
     const std::size_t cursorRow = hex.cursor / stride;
     const std::size_t cell = hex.cursor % stride;
@@ -429,39 +483,51 @@ void Editor::drawHexBuffer()
 
         output += theme.uiGutter();
         output.append(hexOffset(offset, layout.offsetWidth) + "  ", 0, columns);
-        if(columns <= layout.hexStart())
+        if(columns <= layout.numberStart())
             continue;
 
-        std::string hexBytes;
+        std::string numbers;
         std::string ascii;
         for(std::size_t i = 0; i < stride; ++i)
         {
             if(i > 0)
-                hexBytes += ' ';
+                numbers += ' ';
             const std::size_t index = offset + i;
-            const bool pending = index == hex.cursor && hex.highNibble >= 0;
+            if(index == hex.cursor && hex.pendingDigits > 0)
+            {
+                appendDigits(
+                    numbers,
+                    hex.pendingValue,
+                    hex.pendingDigits,
+                    digitBits);
+                numbers.append(layout.digitsPerByte - hex.pendingDigits, '_');
+            }
+            else if(index < hex.bytes.size())
+                appendDigits(
+                    numbers,
+                    static_cast<unsigned char>(hex.bytes[index]),
+                    layout.digitsPerByte,
+                    digitBits);
+            else
+                numbers.append(layout.digitsPerByte, ' ');
+
             if(index < hex.bytes.size())
             {
                 const unsigned char byte =
                     static_cast<unsigned char>(hex.bytes[index]);
-                hexBytes +=
-                    pending ? digits[hex.highNibble] : digits[byte >> 4];
-                hexBytes += pending ? '_' : digits[byte & 0x0f];
                 ascii += isPrintableAscii(byte) ? static_cast<char>(byte) : '.';
             }
-            else
-                hexBytes +=
-                    pending ? std::string{digits[hex.highNibble], '_'} : "  ";
         }
-        hexBytes += "  ";
+        numbers += "  ";
         const bool matchRow =
             dataRow == cursorRow && hex.cursor < hex.bytes.size();
-        appendHexColumn(
+        appendByteColumn(
             output,
-            hexBytes,
-            columns - layout.hexStart(),
-            matchRow && showAsciiCursor ? cell * 3 : std::string_view::npos,
-            2,
+            numbers,
+            columns - layout.numberStart(),
+            matchRow && showAsciiCursor ? cell * layout.groupWidth()
+                                        : std::string_view::npos,
+            layout.digitsPerByte,
             theme.baseFg(),
             theme);
         if(columns < layout.asciiStart())
@@ -471,7 +537,7 @@ void Editor::drawHexBuffer()
         output += theme.uiAccent();
         output += border;
         ascii.resize(stride, ' ');
-        appendHexColumn(
+        appendByteColumn(
             output,
             ascii,
             asciiColumns,
@@ -492,8 +558,9 @@ void Editor::drawHexBuffer()
     using Input = HexBuffer::Input;
     const std::string mode = hex.input == Input::Insert    ? "INSERT"
                              : hex.input == Input::Replace ? "REPLACE"
+                             : binary                      ? "BIN"
                                                            : "HEX";
-    const std::string column = hex.ascii ? "ASCII" : "hex";
+    const std::string column = hex.ascii ? "ASCII" : binary ? "bits" : "hex";
     const std::string name = filename->empty() ? "[No Name]" : *filename;
     appendStatusLine(
         output,
@@ -506,16 +573,20 @@ void Editor::drawHexBuffer()
     if(currentMode == COMMAND || !statusMessage.empty())
         drawingController->appendMessageBar(output, currentMode == COMMAND);
     else
-        output.append(
-            hex.input == Input::Navigate ? "i insert  r replace  x delete  Tab "
-                                           "ASCII/hex  :w save  :hex text view"
-                                         : "Esc finish editing   Tab ASCII/hex",
-            0,
-            screenCols);
+    {
+        const std::string_view command = binary ? ":bin" : ":hex";
+        const std::string hint =
+            hex.input == Input::Navigate
+                ? "i insert  r replace  x delete  Tab column  :w save  " +
+                      std::string(command) + " text view"
+                : "Esc finish editing   Tab switches columns";
+        output.append(hint, 0, screenCols);
+    }
 
     const int byteColumn = static_cast<int>(
         showAsciiCursor ? layout.asciiStart() + cell
-                        : layout.hexStart() + cell * 3 + (hex.highNibble >= 0));
+                        : layout.numberStart() + cell * layout.groupWidth() +
+                              hex.pendingDigits);
     const int row = currentMode == COMMAND
                         ? screenRows + 2
                         : static_cast<int>(cursorRow - hex.topRow) + 1;

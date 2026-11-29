@@ -319,6 +319,7 @@ void EditorFileController::reloadCurrentFile()
                              : std::min(hex->cursor, loaded->bytes.size() - 1);
         loaded->topRow = hex->topRow;
         loaded->ascii = hex->ascii;
+        loaded->format = hex->format;
         hex = std::move(loaded);
         *dirty = false;
         std::error_code ec;

@@ -2417,9 +2417,12 @@ int main(int argc, char* argv[])
         else
         {
             // Open all files as separate buffers
+            const auto byteFormat = opts.binary
+                                        ? std::optional{HexBuffer::Format::Hex}
+                                        : std::nullopt;
             for(const auto& f : opts.args)
             {
-                editor.openFile(f, !opts.binary, opts.binary);
+                editor.openFile(f, !opts.binary, byteFormat);
             }
         }
     }

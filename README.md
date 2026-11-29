@@ -1665,9 +1665,11 @@ The palette follows the picker settings (`:set picker.width=`,
 ## Hex editor
 
 Run `uvim --binary file.bin` (`-b` and `--hex` are aliases), or type
-`:hex` in uVim to toggle the current buffer between text and raw bytes.
-Save pending edits before switching views. Use `:hex file.bin` to open another
-file directly in hex. The command popup lists `hex` with its description.
+`:hex` in uVim to view the current file's raw bytes in hexadecimal.
+Use `:bin` to show each byte as eight bits, most significant first. Use
+`:hex file.bin` or `:bin file.bin` to open another file directly in that view.
+Switching between hex and bits preserves pending edits. Repeat the active
+command to return to normal text view after saving. See `:help hex` or `:help bin`.
 
 Each row shows a hexadecimal offset, space-separated bytes, and an ASCII
 column on the right between box-drawing borders. Printable ASCII appears as-is.
@@ -1681,17 +1683,17 @@ its background explicitly, use `match_bg` under `[theme.hex]` in your theme.
 | Key | Action |
 | --- | --- |
 | Arrows, `h` `j` `k` `l` | Move between bytes |
-| `Tab` | Switch between hex and ASCII input |
+| `Tab` | Switch between numeric and ASCII input |
 | `r` | Replace bytes starting at the cursor |
 | `i` / `A` | Insert at the cursor / append at the end |
 | `Esc` | Finish editing |
 | `x` | Delete the current byte |
 | `u` / `Ctrl-R` | Undo / redo a byte edit |
 | `:w` / `:wq` | Save / save and quit |
-| `:hex` | Return to normal text view |
+| `:hex` / `:bin` | Switch byte formats or return to text by repeating the active command |
 
-In hex input, type two digits per byte. In ASCII input, type one printable
-character per byte. Saving writes the bytes exactly as shown in the hex column.
+Type two hex digits, eight bits, or one printable ASCII character per byte.
+Saving writes the raw bytes.
 
 ## File browser
 

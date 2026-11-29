@@ -1025,7 +1025,7 @@ TEST(RealModeTransitionsTest, HexHelpIsDiscoverableAndOpensFromHexView)
     sm.dispatch('q');
 
     dispatch_command(sm, "hex");
-    ASSERT_TRUE(editor.isHexBuffer());
+    ASSERT_TRUE(editor.isByteBuffer());
     sm.dispatch(':');
     for(char c : std::string_view("help he"))
         sm.dispatch(c);
@@ -1038,7 +1038,7 @@ TEST(RealModeTransitionsTest, HexHelpIsDiscoverableAndOpensFromHexView)
     EXPECT_TRUE(contains_help_text(help->lines, "uvim --binary file.bin"));
     EXPECT_TRUE(contains_help_text(help->lines, "return to normal text view"));
     sm.dispatch('q');
-    EXPECT_TRUE(editor.isHexBuffer());
+    EXPECT_TRUE(editor.isByteBuffer());
 }
 
 TEST(RealModeTransitionsTest, HelpModeRunsEditorCommandsAndKeepsHelpCommands)

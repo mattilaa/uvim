@@ -11,7 +11,7 @@
 
 namespace
 {
-bool isHexCommand(std::string_view command)
+bool isByteViewCommand(std::string_view command)
 {
     constexpr std::string_view commands[] = {
         "w",
@@ -83,23 +83,25 @@ void EditorCommandController::executeCommand(std::string_view cmd)
 
     command::execution::CommandRequest
         request{std::string(cmd), editor::helper::trim_view(cmd)};
-    if(request.trimmed == "hex")
+    const auto separator = request.trimmed.find(' ');
+    const auto name = request.trimmed.substr(0, separator);
+    if(name == "hex" || name == "bin")
     {
-        if(editor.isHexBuffer())
-            editor.disableHexEditing();
+        const auto format =
+            name == "hex" ? HexBuffer::Format::Hex : HexBuffer::Format::Bits;
+        if(separator == std::string_view::npos)
+            editor.toggleByteView(format);
         else
-            editor.enableHexEditing();
+        {
+            const auto path = editor::helper::trim_view(
+                request.trimmed.substr(separator + 1));
+            editor.openFile(path, false, format);
+        }
         return;
     }
-    if(request.trimmed.starts_with("hex "))
+    if(editor.isByteBuffer() && !isByteViewCommand(request.text))
     {
-        const auto path = editor::helper::trim_view(request.trimmed.substr(4));
-        editor.openFile(path, false, true);
-        return;
-    }
-    if(editor.isHexBuffer() && !isHexCommand(request.text))
-    {
-        editor.setStatusMessage("Command unavailable in hex view");
+        editor.setStatusMessage("Command unavailable in byte view");
         return;
     }
 

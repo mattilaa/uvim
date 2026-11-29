@@ -66,10 +66,10 @@ void EditorDrawingController::refreshScreen()
 {
     editor.modeController->syncModeFromStateMachine();
 
-    if(editor.isHexBuffer() &&
+    if(editor.isByteBuffer() &&
        (editor.currentMode == NORMAL || editor.currentMode == COMMAND))
     {
-        editor.drawHexBuffer();
+        editor.drawByteBuffer();
         return;
     }
 

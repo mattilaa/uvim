@@ -54,6 +54,7 @@ std::vector<std::string> helpSearchTopics()
         "editing",
         "files",
         "hex",
+        "bin",
         "filebrowser",
         "run",
         "buffers",
@@ -151,6 +152,8 @@ std::string helpTopicDescription(const std::string& topic)
         return "File operations";
     if(topic == "hex")
         return "View and edit binary files";
+    if(topic == "bin")
+        return "View and edit bytes as groups of eight bits";
     if(topic == "filebrowser")
         return "File browser keys and commands";
     if(topic == "run")
@@ -1399,6 +1402,8 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:edit <file>`    - Open file",
             "  `:hex`            - Toggle hex and text views (`:help hex`)",
             "  `:hex <file>`     - Open a file in hex view",
+            "  `:bin`            - Toggle the binary bit view (`:help bin`)",
+            "  `:bin <file>`     - Open a file in binary bit view",
             "  `:e .`            - Open file browser for current directory",
             "  `:e%` or `:edit%` - Reload current file",
             "  `:e!%` or `:edit!%` - Force reload current file",
@@ -2149,6 +2154,7 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:q!`       - Force quit",
             "  `:wq`/`:x`  - Save and quit",
             "  `:hex`      - Toggle hex and text views (`:help hex`)",
+            "  `:bin`      - Toggle the binary bit view (`:help bin`)",
             "",
             "NORMAL MODE:",
             "  `:e .`           - File browser",
@@ -2171,25 +2177,29 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `Q`     - Exit browser and save pane layout",
         };
     }
-    else if(topic_lower == "hex")
+    else if(topic_lower == "hex" || topic_lower == "bin")
     {
         lines = {
-            "# Hex Editor",
+            topic_lower == "bin" ? "# Binary Bit Editor" : "# Hex Editor",
             "",
             "Run `uvim --binary file.bin` to open a file in hex view.",
             "The command-line aliases are `-b` and `--hex`.",
             "",
-            "  `:hex`        - Switch the current buffer between hex and text",
+            "  `:hex`        - View bytes as pairs of hexadecimal digits",
             "  `:hex <file>` - Open a file directly in hex view",
-            "Save pending edits before switching views.",
+            "  `:bin`        - View bytes as eight bits, most significant first",
+            "  `:bin <file>` - Open a file directly in bit view",
+            "Use `:hex` and `:bin` to switch formats and keep pending edits.",
+            "Repeat the active command to return to normal text view.",
+            "Save pending edits before switching to or from text view.",
             "",
-            "Each row shows a hexadecimal offset, space-separated bytes,",
+            "Each row shows a hexadecimal offset, space-separated byte groups,",
             "and a bordered ASCII column. Printable ASCII appears as-is.",
             "Control and non-ASCII bytes appear as dots.",
             "The byte under the cursor is highlighted in the opposite column.",
             "",
             "  Arrows or `h j k l` - Move between bytes",
-            "  `Tab`              - Switch between hex and ASCII input",
+            "  `Tab`              - Switch between numeric and ASCII input",
             "  `r`                - Replace bytes from the cursor",
             "  `i` or `A`         - Insert at the cursor or append at the end",
             "  `Esc`              - Finish editing and return to navigation",
@@ -2197,9 +2207,9 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `u` or `Ctrl-R`    - Undo or redo a byte edit",
             "  `:w` or `:wq`      - Save raw bytes or save and quit",
             "",
-            "Type two digits per byte in hex input or one printable",
-            "character per byte in ASCII input. Press Esc before saving.",
-            "After saving, use `:hex` to return to normal text view.",
+            "Type two hex digits, eight bits, or one printable ASCII",
+            "character per byte. Esc cancels an unfinished byte.",
+            "After saving, repeat `:hex` or `:bin` to return to normal text view.",
             "",
             "To customize the matching byte highlight, set `match_bg`",
             "under `[theme.hex]` in your theme.",
@@ -2901,6 +2911,7 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:help editing`",
             "  `:help files`",
             "  `:help hex`",
+            "  `:help bin`",
             "  `:help filebrowser`",
             "  `:help run`",
             "  `:help windows`",
