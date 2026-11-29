@@ -1664,9 +1664,9 @@ The palette follows the picker settings (`:set picker.width=`,
 
 ## Hex editor
 
-Run `uvim --binary file.bin` (`-b` and `--hex` are aliases), or type
-`:hex` in uVim to view the current file's raw bytes in hexadecimal.
-Use `:bin` to show each byte as eight bits, most significant first. Use
+Run `uvim --hex file.bin` or type `:hex` in uVim to view raw bytes in
+hexadecimal. Run `uvim --bin file.bin` (`-b` is an alias) or type `:bin`
+to show each byte as eight bits, most significant first. Use
 `:hex file.bin` or `:bin file.bin` to open another file directly in that view.
 Switching between hex and bits preserves pending edits. Repeat the active
 command to return to normal text view after saving. See `:help hex` or `:help bin`.
@@ -1683,6 +1683,8 @@ its background explicitly, use `match_bg` under `[theme.hex]` in your theme.
 | Key | Action |
 | --- | --- |
 | Arrows, `h` `j` `k` `l` | Move between bytes |
+| `Shift-H` / `Shift-L` | Move left or right one bit in the binary column |
+| `Space` | Flip the selected bit in the binary column |
 | `Tab` | Switch between numeric and ASCII input |
 | `r` | Replace bytes starting at the cursor |
 | `i` / `A` | Insert at the cursor / append at the end |
@@ -1694,6 +1696,8 @@ its background explicitly, use `match_bg` under `[theme.hex]` in your theme.
 
 Type two hex digits, eight bits, or one printable ASCII character per byte.
 Saving writes the raw bytes.
+In bit view, use `Shift-H`, `Shift-L`, and `Space` from navigation mode
+to edit one bit at a time. Bit 7 is the leftmost bit in each byte.
 
 ## File browser
 

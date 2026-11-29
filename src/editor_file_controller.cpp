@@ -318,6 +318,7 @@ void EditorFileController::reloadCurrentFile()
                              ? 0
                              : std::min(hex->cursor, loaded->bytes.size() - 1);
         loaded->topRow = hex->topRow;
+        loaded->bitIndex = hex->bitIndex;
         loaded->ascii = hex->ascii;
         loaded->format = hex->format;
         hex = std::move(loaded);

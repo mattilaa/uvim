@@ -911,8 +911,8 @@ int Terminal::readKeyInternal(int timeoutMs)
                     // Fallback: synthesize the natural code.
                     if(mod == 5 && lower >= 'a' && lower <= 'z')
                         return lower - 'a' + 1; // ctrl-letter
-                    if(mod == 1 || mod == 2)
-                        return keyCh;
+                    if(mod == 2 && lower >= 'a' && lower <= 'z')
+                        return lower - 'a' + 'A';
                     return keyCh;
                 };
 

@@ -11,6 +11,7 @@
 namespace
 {
 constexpr std::string_view digits = "0123456789ABCDEF";
+constexpr int bitsPerByte = 8;
 
 std::string hexOffset(std::size_t offset, std::size_t minWidth = 8)
 {
@@ -80,7 +81,7 @@ ByteLayout layoutFor(int columns, const HexBuffer& buffer)
 {
     const int offsetWidth =
         static_cast<int>(hexOffset(buffer.bytes.size()).size());
-    const int digitCount = 8 / bitsPerDigit(buffer.format);
+    const int digitCount = bitsPerByte / bitsPerDigit(buffer.format);
     // Each byte takes its digits, a space and one ASCII cell.
     const int count =
         std::clamp((columns - offsetWidth - 5) / (digitCount + 2), 1, 16);
@@ -155,6 +156,7 @@ void HexBuffer::undo()
     const Edit& change = history[--historyPosition];
     apply(change.offset, change.after, change.before);
     cursor = change.offset;
+    bitIndex = change.bitIndex;
 }
 
 void HexBuffer::redo()
@@ -164,6 +166,7 @@ void HexBuffer::redo()
     const Edit& change = history[historyPosition++];
     apply(change.offset, change.before, change.after);
     cursor = change.offset;
+    bitIndex = change.bitIndex;
 }
 
 std::optional<HexBuffer> HexBuffer::read(const std::filesystem::path& path)
@@ -359,6 +362,9 @@ void Editor::handleByteKey(int key)
     const std::size_t last = lastOffset(hex);
     const std::size_t page = stride * static_cast<std::size_t>(screenRows);
     const bool navigating = hex.input == Input::Navigate;
+    const bool canEditBit = navigating &&
+                            hex.format == HexBuffer::Format::Bits &&
+                            !hex.ascii && hex.cursor < hex.bytes.size();
     const int digit = hexDigit(key);
     const int bits = bitsPerDigit(hex.format);
     const bool validDigit = digit >= 0 && digit < (1 << bits);
@@ -367,6 +373,31 @@ void Editor::handleByteKey(int key)
         hex.input = Input::Navigate;
     else if(key == keyCode(control::ControlKey::TAB))
         hex.ascii = !hex.ascii;
+    else if(canEditBit && (key == 'H' || key == 'L'))
+    {
+        const int nextBit = hex.bitIndex + (key == 'H' ? -1 : 1);
+        if(nextBit < 0 && hex.cursor > 0)
+        {
+            --hex.cursor;
+            hex.bitIndex = bitsPerByte - 1;
+        }
+        else if(nextBit >= bitsPerByte && hex.cursor < last)
+        {
+            ++hex.cursor;
+            hex.bitIndex = 0;
+        }
+        else if(nextBit >= 0 && nextBit < bitsPerByte)
+            hex.bitIndex = nextBit;
+    }
+    else if(canEditBit && key == keyCode(control::ControlKey::SPACE))
+    {
+        const char before = hex.bytes[hex.cursor];
+        const unsigned mask = 1u << (bitsPerByte - 1 - hex.bitIndex);
+        const char after =
+            static_cast<char>(static_cast<unsigned char>(before) ^ mask);
+        hex.record({hex.cursor, before, after, hex.bitIndex});
+        setStatusMessage("");
+    }
     else if(key == keyCode(Key::ARROW_LEFT) || (navigating && key == 'h'))
         hex.cursor -= hex.cursor > 0;
     else if(key == keyCode(Key::ARROW_RIGHT) || (navigating && key == 'l'))
@@ -458,6 +489,9 @@ void Editor::drawByteBuffer()
     const std::size_t stride = layout.bytesPerRow;
     const auto columns = static_cast<std::size_t>(screenCols);
     const bool binary = hex.format == HexBuffer::Format::Bits;
+    const bool navigating = hex.input == HexBuffer::Input::Navigate;
+    const int selectedDigit =
+        binary && navigating ? hex.bitIndex : hex.pendingDigits;
     const int digitBits = bitsPerDigit(hex.format);
     const std::string_view border = utf8Mode ? "│" : "|";
     const std::size_t cursorRow = hex.cursor / stride;
@@ -562,10 +596,14 @@ void Editor::drawByteBuffer()
                                                            : "HEX";
     const std::string column = hex.ascii ? "ASCII" : binary ? "bits" : "hex";
     const std::string name = filename->empty() ? "[No Name]" : *filename;
+    const std::string bitPosition =
+        binary && !hex.ascii && hex.cursor < hex.bytes.size()
+            ? " bit " + std::to_string(bitsPerByte - 1 - selectedDigit)
+            : "";
     appendStatusLine(
         output,
         " " + mode + " [" + column + "] " + (*dirty ? "[+] " : "") + name,
-        " 0x" + hexOffset(hex.cursor, 1) + " / " +
+        " 0x" + hexOffset(hex.cursor, 1) + bitPosition + " / " +
             std::to_string(hex.bytes.size()) + " B ",
         screenRows + 1);
     output += Terminal::cursorPos(screenRows + 2, 1);
@@ -575,18 +613,20 @@ void Editor::drawByteBuffer()
     else
     {
         const std::string_view command = binary ? ":bin" : ":hex";
-        const std::string hint =
-            hex.input == Input::Navigate
-                ? "i insert  r replace  x delete  Tab column  :w save  " +
-                      std::string(command) + " text view"
-                : "Esc finish editing   Tab switches columns";
+        std::string hint = "Esc finish editing   Tab switches columns";
+        if(navigating && binary && !hex.ascii)
+            hint = "H/L bit  Space flip  Tab ASCII  i insert  r replace  "
+                   "x delete  :w save  :bin text";
+        else if(navigating)
+            hint = "i insert  r replace  x delete  Tab column  :w save  " +
+                   std::string(command) + " text view";
         output.append(hint, 0, screenCols);
     }
 
     const int byteColumn = static_cast<int>(
         showAsciiCursor ? layout.asciiStart() + cell
                         : layout.numberStart() + cell * layout.groupWidth() +
-                              hex.pendingDigits);
+                              selectedDigit);
     const int row = currentMode == COMMAND
                         ? screenRows + 2
                         : static_cast<int>(cursorRow - hex.topRow) + 1;

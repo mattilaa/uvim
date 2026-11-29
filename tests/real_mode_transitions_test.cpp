@@ -1035,7 +1035,7 @@ TEST(RealModeTransitionsTest, HexHelpIsDiscoverableAndOpensFromHexView)
     help = sm.getState<HelpMode>();
     ASSERT_NE(help, nullptr);
     EXPECT_EQ(help->topic, "hex");
-    EXPECT_TRUE(contains_help_text(help->lines, "uvim --binary file.bin"));
+    EXPECT_TRUE(contains_help_text(help->lines, "uvim --hex file.bin"));
     EXPECT_TRUE(contains_help_text(help->lines, "return to normal text view"));
     sm.dispatch('q');
     EXPECT_TRUE(editor.isByteBuffer());

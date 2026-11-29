@@ -6,11 +6,11 @@ Suite Teardown    Cleanup Uvim Tui
 Test Teardown    Stop Uvim
 
 *** Test Cases ***
-Binary CLI Shows Spaced Bytes And Bordered ASCII
+Hex CLI Shows Spaced Bytes And Bordered ASCII
     ${file} =    Set Variable    ${TEMP_DIR}/raw.bin
     ${bytes} =    Evaluate    bytes([127, 255, 65, 9, 13, 10, 0, 32, 126, 90])
     Create Binary File    ${file}    ${bytes}
-    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --binary    ${file}
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --hex    ${file}
     Expect Text Matching    00000000[ ][ ]7F FF 41 09 0D 0A 00 20 7E 5A +│[.][.]A[.][.][.][.] ~Z +│
     Send Keys    :wq
     Send Enter
@@ -79,7 +79,7 @@ Hex Opens A Separate Buffer And Keeps Edits After A Failed Save
 Hex Border And ASCII Use Theme Colors
     ${config} =    Set Variable    ${TEMP_DIR}/hex_theme.toml
     Create File    ${config}    [theme.ui]\naccent = "#010203"\ninfo = "#040506"\n[theme.hex]\nmatch_bg = "#101820"\n
-    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --hex    ${SAMPLE_FILE}
     Expect Raw Text    \x1b[38;2;1;2;3m│\x1b[38;2;4;5;6m\x1b[48;2;16;24;32mh
     Send Keys    l
     Expect Raw Text    \x1b[38;2;4;5;6mh\x1b[48;2;16;24;32me
@@ -92,7 +92,7 @@ Hex Border And ASCII Use Theme Colors
 Hex Cursor Match Contrasts With A Dark Theme In Both Columns
     ${config} =    Set Variable    ${TEMP_DIR}/hex_dark.toml
     Create File    ${config}    [theme.base]\nbg = "#101418"\n
-    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --hex    ${SAMPLE_FILE}
     Expect Raw Text    \x1b[48;2;75;78;81mh
     Send Keys    l
     Expect Raw Text    h\x1b[48;2;75;78;81me
@@ -105,14 +105,14 @@ Hex Cursor Match Contrasts With A Dark Theme In Both Columns
 Hex Cursor Match Is Darker On A Light Theme
     ${config} =    Set Variable    ${TEMP_DIR}/hex_light.toml
     Create File    ${config}    [theme.base]\nbg = "#F0F0F0"\nfg = "#101010"\n
-    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --hex    ${SAMPLE_FILE}
     Expect Raw Text    \x1b[48;2;180;180;180mh
     Quit Uvim
 
 Hex Borders Fall Back To Vertical Bars In ASCII Mode
     ${config} =    Set Variable    ${TEMP_DIR}/hex_ascii.toml
     Create File    ${config}    [editor]\nutf8 = false\n
-    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --hex    ${SAMPLE_FILE}
     Expect Text Matching    00000000[ ][ ]68 65 6C 6C 6F +[|]hello +[|]
     Quit Uvim
 

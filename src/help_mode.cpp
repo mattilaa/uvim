@@ -2179,16 +2179,38 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
     }
     else if(topic_lower == "hex" || topic_lower == "bin")
     {
-        lines = {
-            topic_lower == "bin" ? "# Binary Bit Editor" : "# Hex Editor",
-            "",
-            "Run `uvim --binary file.bin` to open a file in hex view.",
-            "The command-line aliases are `-b` and `--hex`.",
-            "",
-            "  `:hex`        - View bytes as pairs of hexadecimal digits",
-            "  `:hex <file>` - Open a file directly in hex view",
-            "  `:bin`        - View bytes as eight bits, most significant first",
-            "  `:bin <file>` - Open a file directly in bit view",
+        if(topic_lower == "bin")
+        {
+            lines = {
+                "# Binary Bit Editor",
+                "",
+                "Run `uvim --bin file.bin` or `uvim -b file.bin` to start in bit view.",
+                "Use `:bin` to show the current buffer as eight bits per byte.",
+                "Use `:bin <file>` to open a file directly in bit view.",
+                "",
+                "Press `Esc` to enter navigation mode. If the cursor is in",
+                "ASCII, press `Tab` to switch to the bit column.",
+                "  `Shift-H` / `Shift-L` - Move one bit left or right",
+                "  `Space`             - Flip the selected bit between 0 and 1",
+                "Movement crosses byte boundaries. Bit 7 is on the left.",
+                "Flips update ASCII immediately and can be undone one at a time.",
+                "For example, flip bit 0 of `01000001` to change A to @.",
+                "",
+            };
+        }
+        else
+        {
+            lines = {
+                "# Hex Editor",
+                "",
+                "Use `:hex` to show the current buffer as hexadecimal bytes.",
+                "Use `:hex <file>` to open a file directly in hex view.",
+                "From the shell, run `uvim --hex file.bin`.",
+                "See `:help bin` for editing individual bits.",
+                "",
+            };
+        }
+        lines.insert(lines.end(), {
             "Use `:hex` and `:bin` to switch formats and keep pending edits.",
             "Repeat the active command to return to normal text view.",
             "Save pending edits before switching to or from text view.",
@@ -2213,7 +2235,7 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "",
             "To customize the matching byte highlight, set `match_bg`",
             "under `[theme.hex]` in your theme.",
-        };
+        });
     }
     else if(topic_lower == "buffers")
     {

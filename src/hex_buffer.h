@@ -26,11 +26,13 @@ struct HexBuffer
         std::size_t offset;
         std::optional<char> before;
         std::optional<char> after;
+        int bitIndex = 0;
     };
 
     std::string bytes;
     std::size_t cursor = 0;
     std::size_t topRow = 0;
+    int bitIndex = 0;
     bool ascii = false;
     Format format = Format::Hex;
     Input input = Input::Navigate;
