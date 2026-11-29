@@ -112,7 +112,36 @@ Other integrations use the same approach where appropriate:
 
 ## Release notes
 
-### v0.3.5 (unreleased)
+### v0.3.6 (2026-11-29)
+
+#### New and improved
+
+- Edit raw bytes with `:hex` or `:bin`, or open a file directly with
+  `--hex` or `--bin` (`-b`). Both views show a linked ASCII column.
+  In bit view, use Shift-H and Shift-L to move one bit and Space to flip it.
+- Edit Markdown in the rendered view with styled headings, inline emphasis,
+  lists, and syntax-highlighted code blocks. Toggle back to the source with
+  `:set nomarkdownrender`.
+- Inspect storage sizes, member offsets, and padding in source and debugger
+  views.
+- Configure hex and bit editors, rendered Markdown, and terminal colors as
+  build options. The embedded preset can omit optional features to reduce
+  the executable size.
+
+#### Fixed
+
+- Highlight Mlang standard concepts such as `arithmetic` in constraints
+  while keeping ordinary variables and function calls in their usual colors.
+- Fix shell quoting in the Windows Git rebase test and make the fuzzy search
+  test independent of the temporary checkout path.
+
+#### Development
+
+- Publish through a release coordinator that checks CI on the exact commit
+  before tagging and attaching packages. GitHub Actions dependencies are
+  pinned to full commit SHAs.
+
+### v0.3.5 (2026-10-29)
 
 #### Fixed
 
