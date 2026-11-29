@@ -324,6 +324,8 @@ void Editor::drawHexBuffer()
     auto& hex = *currentBuffer->hex;
     const auto layout = layoutFor(screenCols, hex.bytes.size());
     const std::size_t stride = layout.bytesPerRow;
+    const auto columns = static_cast<std::size_t>(screenCols);
+    const std::string_view border = utf8Mode ? "│" : "|";
     const std::size_t cursorRow = hex.cursor / stride;
     const int rowCount = screenRows;
     if(cursorRow < hex.topRow)
@@ -341,32 +343,52 @@ void Editor::drawHexBuffer()
         if(offset > lastOffset(hex))
             continue;
 
-        std::string line = hexOffset(offset, layout.offsetWidth) + "  ";
+        output += theme.uiGutter();
+        output.append(hexOffset(offset, layout.offsetWidth) + "  ", 0, columns);
+        if(columns <= layout.hexStart())
+            continue;
+
+        std::string hexBytes;
         std::string ascii;
         for(std::size_t i = 0; i < stride; ++i)
         {
             if(i > 0)
-                line += ' ';
+                hexBytes += ' ';
             const std::size_t index = offset + i;
             const bool pending = index == hex.cursor && hex.highNibble >= 0;
             if(index < hex.bytes.size())
             {
                 const unsigned char byte =
                     static_cast<unsigned char>(hex.bytes[index]);
-                line += pending ? digits[hex.highNibble] : digits[byte >> 4];
-                line += pending ? '_' : digits[byte & 0x0f];
+                hexBytes +=
+                    pending ? digits[hex.highNibble] : digits[byte >> 4];
+                hexBytes += pending ? '_' : digits[byte & 0x0f];
                 ascii += isPrintableAscii(byte) ? static_cast<char>(byte) : '.';
             }
             else
-                line +=
+                hexBytes +=
                     pending ? std::string{digits[hex.highNibble], '_'} : "  ";
         }
-        line += "  |" + ascii;
-        line.append(stride - ascii.size(), ' ');
-        line += '|';
-        output.append(line, 0, screenCols);
+        hexBytes += "  ";
+        output += theme.baseFg();
+        output.append(hexBytes, 0, columns - layout.hexStart());
+        if(columns < layout.asciiStart())
+            continue;
+
+        const std::size_t asciiColumns = columns - layout.asciiStart();
+        output += theme.uiAccent();
+        output += border;
+        output += theme.uiInfo();
+        ascii.resize(stride, ' ');
+        output.append(ascii, 0, asciiColumns);
+        if(asciiColumns > stride)
+        {
+            output += theme.uiAccent();
+            output += border;
+        }
     }
 
+    output += theme.reset();
     output += Terminal::cursorPos(screenRows + 1, 1);
     output += Terminal::ESC_CLEAR_LINE;
     using Input = HexBuffer::Input;

@@ -1670,8 +1670,10 @@ edits before switching that buffer to hex. Use `:hex file.bin` to open another
 file directly in hex.
 
 Each row shows a hexadecimal offset, space-separated bytes, and an ASCII
-column on the right between vertical bars. Printable ASCII appears as-is.
-Control bytes and bytes outside ASCII appear as dots.
+column on the right between box-drawing borders. Printable ASCII appears as-is.
+Control bytes and bytes outside ASCII appear as dots. The view uses the
+theme's gutter color for offsets, info color for ASCII, and accent color
+for the borders. When UTF-8 display is disabled, the borders use `|`.
 
 | Key | Action |
 | --- | --- |

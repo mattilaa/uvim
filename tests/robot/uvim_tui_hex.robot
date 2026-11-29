@@ -11,7 +11,7 @@ Binary CLI Shows Spaced Bytes And Bordered ASCII
     ${bytes} =    Evaluate    bytes([127, 255, 65, 9, 13, 10, 0, 32, 126, 90])
     Create Binary File    ${file}    ${bytes}
     Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --binary    ${file}
-    Expect Text Matching    00000000[ ][ ]7F FF 41 09 0D 0A 00 20 7E 5A +[|][.][.]A[.][.][.][.] ~Z +[|]
+    Expect Text Matching    00000000[ ][ ]7F FF 41 09 0D 0A 00 20 7E 5A +│[.][.]A[.][.][.][.] ~Z +│
     Send Keys    :wq
     Send Enter
     Wait For Exit
@@ -26,7 +26,7 @@ Hex Command Edits And Saves Raw Bytes
     Expect Mode    NORMAL
     Send Keys    :hex
     Send Enter
-    Expect Text Matching    00000000[ ][ ]41 0D 0A 00 FF 09 20 5A +[|]A[.][.][.][.][.] Z +[|]
+    Expect Text Matching    00000000[ ][ ]41 0D 0A 00 FF 09 20 5A +│A[.][.][.][.][.] Z +│
     Send Keys    r42F
     Expect Text    42 F_
     Send Escape
@@ -75,3 +75,17 @@ Hex Opens A Separate Buffer And Keeps Edits After A Failed Save
     ${saved} =    Get Binary File    ${file}
     ${expected} =    Evaluate    bytes([0, 65])
     Should Be Equal    ${saved}    ${expected}
+
+Hex Border And ASCII Use Theme Colors
+    ${config} =    Set Variable    ${TEMP_DIR}/hex_theme.toml
+    Create File    ${config}    [theme.ui]\naccent = "#010203"\ninfo = "#040506"\n
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
+    Expect Raw Text    \x1b[38;2;1;2;3m│\x1b[38;2;4;5;6mhello
+    Quit Uvim
+
+Hex Borders Fall Back To Vertical Bars In ASCII Mode
+    ${config} =    Set Variable    ${TEMP_DIR}/hex_ascii.toml
+    Create File    ${config}    [editor]\nutf8 = false\n
+    Start Uvim In Dir    ${UVIM_BIN}    ${TEMP_DIR}    --config    ${config}    --binary    ${SAMPLE_FILE}
+    Expect Text Matching    00000000[ ][ ]68 65 6C 6C 6F +[|]hello +[|]
+    Quit Uvim
