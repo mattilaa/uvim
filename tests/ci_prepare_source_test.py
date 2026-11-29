@@ -23,6 +23,10 @@ class CiPrepareSourceTest(unittest.TestCase):
             **os.environ,
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
+            # These repositories are removed as soon as the test ends.
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "maintenance.auto",
+            "GIT_CONFIG_VALUE_0": "false",
             "GITHUB_EVENT_NAME": "push",
             "GITHUB_REF": "refs/heads/feature",
             "GITHUB_STEP_SUMMARY": str(self.root / "summary.md"),
