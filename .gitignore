@@ -32,6 +32,10 @@ __pycache__
 !.github/workflows/
 .github/workflows/*
 !.github/workflows/portable-release.yml
+!.github/workflows/release-coordinator.yml
+!.github/agents/
+!.github/skills/
+!.github/copilot-instructions.md
 .gitlab
 .clangd
 

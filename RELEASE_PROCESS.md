@@ -78,6 +78,29 @@ the GitHub CLI (`gh`), and the project's build dependencies installed.
    Follow [Checking a release](#checking-a-release) below to verify a download.
    If a package build fails, use [Dry runs, re-runs and fixes](#dry-runs-re-runs-and-fixes).
 
+## GitHub release coordinator
+
+Select **uVim Release Coordinator** in the GitHub Copilot agent picker. It
+uses repository skills to plan the minor version, supervise CI, and verify
+publication. The agent has read-only tools. A maintainer starts each
+write operation from **Actions → uVim release coordinator → Run workflow**.
+
+1. Run on `main` with operation `prepare` and the full current `main` commit
+   SHA. The workflow creates `release/vX.Y.0` with a one-minor bump. Use the
+   compare link in the run summary to open a PR. The version commit uses
+   the repository's [bulleted commit format](.github/skills/uvim-commit/SKILL.md).
+2. Finish and date the new release notes, then merge the PR. Ask the agent
+   to watch the `ci.yml` push run for the resulting `main` SHA.
+3. After that exact CI run succeeds, run operation `publish` on `main` with
+   the verified SHA. The workflow checks CI and notes again, builds the
+   release packages, and creates the matching annotated tag and release.
+   Reruns reuse a tag on the same SHA and retain previously uploaded assets.
+
+The verification job has read access to Actions and repository contents.
+The version branch job and the release job have separate, job-scoped
+contents write access through `GITHUB_TOKEN`. The coordinator uses no
+personal access token or release secret.
+
 ## Where to look on GitHub
 
 - [CI](https://github.com/mattilaa/uvim/actions/workflows/ci.yml): tests and
@@ -198,7 +221,7 @@ The script only automates these commands:
 
 ```sh
 printf '0.3.3\n' > version.txt                # plus the release notes
-git commit -am "Version 0.3.3"
+git commit -am "Version 0.3.3" -m "- Bump version.txt to 0.3.3."
 git tag -a v0.3.3 -m "uVim v0.3.3"
 git push origin main v0.3.3
 ```

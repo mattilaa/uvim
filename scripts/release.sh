@@ -123,9 +123,10 @@ check_notes() {
 replace_examples() {
   local old="$1" new="$2" file
   local old_re="${old//./\\.}"
+  # Keep workflow files version-independent so the preparation job only needs
+  # repository contents permission to push the bump.
   for file in README.md RELEASE_PROCESS.md scripts/build_portable.ps1 \
-    scripts/build_windows_installer.ps1 packaging/windows/uvim.iss \
-    .github/workflows/portable-release.yml; do
+    scripts/build_windows_installer.ps1 packaging/windows/uvim.iss; do
     [[ -f "$file" ]] || continue
     awk -v old="$old_re" -v new="$new" -v readme="$([[ $file == README.md ]] && echo 1)" '
       readme && /^## Release notes/ { notes = 1 }
@@ -190,9 +191,10 @@ do_bump() {
   replace_examples "$current" "$new"
   add_notes_stub "$new"
 
-  git add version.txt README.md RELEASE_PROCESS.md scripts packaging .github
+  git add version.txt README.md RELEASE_PROCESS.md scripts packaging
   git add -f scripts/build_portable.ps1 scripts/build_windows_installer.ps1
-  git commit -q -m "Version $new"
+  git commit -q -m "Version $new" -m "- Bump version.txt from $current to $new.
+- Update matching version examples and prepare the release notes section."
   echo "Committed \"Version $new\" ($(git rev-parse --short HEAD))."
   echo "Next: write the release notes in README.md (### v$new), commit,"
   echo "merge to main, then: scripts/release.sh --publish"
@@ -243,7 +245,8 @@ do_publish() {
       sed -i.release-tmp "s/^### v$version (unreleased)/### v$version ($(date +%F))/" README.md
       rm -f README.md.release-tmp
       git add README.md
-      git commit -q -m "Release notes date for v$version"
+      git commit -q -m "Release notes date for v$version" \
+        -m "- Replace the unreleased heading with the release date in README.md."
       git push -q origin main
       sha="$(git rev-parse HEAD)"
     fi
