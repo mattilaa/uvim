@@ -818,6 +818,7 @@ std::vector<std::string> Editor::getHelpCompletionsImpl(std::string_view prefix)
          "navigation",
          "editing",
          "files",
+         "hex",
          "filebrowser",
          "run",
          "buffers",

@@ -982,6 +982,7 @@ TEST(RealModeTransitionsTest, HelpCommandReferenceMatchesCurrentCommands)
     EXPECT_FALSE(contains_help_text(commands->lines, ":tabc"));
     EXPECT_FALSE(contains_help_text(commands->lines, ":tabclose"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":e ."));
+    EXPECT_TRUE(contains_help_text(commands->lines, ":hex <file>"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":edit!%"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":qw!"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":se"));
@@ -1001,6 +1002,7 @@ TEST(RealModeTransitionsTest, HelpCommandReferenceMatchesCurrentCommands)
     EXPECT_FALSE(contains_help_text(files->lines, ":Ex"));
     EXPECT_FALSE(contains_help_text(files->lines, ":Explore"));
     EXPECT_TRUE(contains_help_text(files->lines, ":e ."));
+    EXPECT_TRUE(contains_help_text(files->lines, ":help hex"));
 
     dispatch_command(sm, "h filebrowser");
     auto* filebrowser = sm.getState<HelpMode>();
@@ -1008,6 +1010,35 @@ TEST(RealModeTransitionsTest, HelpCommandReferenceMatchesCurrentCommands)
     EXPECT_FALSE(contains_help_text(filebrowser->lines, ":Ex"));
     EXPECT_FALSE(contains_help_text(filebrowser->lines, ":Explore"));
     EXPECT_TRUE(contains_help_text(filebrowser->lines, ":vs"));
+}
+
+TEST(RealModeTransitionsTest, HexHelpIsDiscoverableAndOpensFromHexView)
+{
+    Editor editor = Editor::createForTests();
+    editor.createNewBuffer();
+    auto sm = makeMachine(editor, NormalMode{});
+
+    dispatch_command(sm, "help");
+    auto* help = sm.getState<HelpMode>();
+    ASSERT_NE(help, nullptr);
+    EXPECT_TRUE(contains_help_text(help->lines, "`:help hex`"));
+    sm.dispatch('q');
+
+    dispatch_command(sm, "hex");
+    ASSERT_TRUE(editor.isHexBuffer());
+    sm.dispatch(':');
+    for(char c : std::string_view("help he"))
+        sm.dispatch(c);
+    EXPECT_EQ(editor.commandPopupSelection(), "help hex");
+    sm.dispatch(keyCode(control::ControlKey::ENTER));
+
+    help = sm.getState<HelpMode>();
+    ASSERT_NE(help, nullptr);
+    EXPECT_EQ(help->topic, "hex");
+    EXPECT_TRUE(contains_help_text(help->lines, "uvim --binary file.bin"));
+    EXPECT_TRUE(contains_help_text(help->lines, "return to normal text view"));
+    sm.dispatch('q');
+    EXPECT_TRUE(editor.isHexBuffer());
 }
 
 TEST(RealModeTransitionsTest, HelpModeRunsEditorCommandsAndKeepsHelpCommands)

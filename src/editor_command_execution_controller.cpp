@@ -62,6 +62,7 @@ bool isHexCommand(std::string_view command)
         "tabprevious",
         "sc",
         "help",
+        "h",
         "pwd",
         "cd",
         "cdroot",
