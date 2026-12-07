@@ -91,6 +91,7 @@ Other integrations use the same approach where appropriate:
 - [How to make a release](RELEASE_PROCESS.md#release-checklist)
 - [Supported platforms and builds](#supported-platforms-and-builds)
 - [Build profiles and uvim-config](#build-profiles-and-uvim-config)
+- [Named sessions](#named-sessions)
 - [Runtime configuration](#runtime-configuration)
 - [Themes](#themes)
 - [Generated documentation](#generated-documentation)
@@ -109,6 +110,58 @@ Other integrations use the same approach where appropriate:
 - [Diagnostics](#diagnostics)
 - [Search examples](#search-examples)
 - [Function and local navigation](#function-and-local-navigation)
+
+## Named sessions
+
+Named sessions are available on macOS and Linux with the POSIX backend.
+The `basic` and `full` profiles enable them by default. Each session runs
+in its own background `uvimserver` process and keeps its open
+buffers, unsaved edits, and layout after the client disconnects.
+
+```sh
+uvim --newsession work ./project
+uvim --attach work
+uvim --sessions
+uvim --close work
+```
+
+Use `-ns` as a short form of `--newsession`. Use `:detach` or close the
+terminal to leave the editor running. Run `uvim --attach work` to pick up
+where you left off. `--session` is an alias for `--attach`. One terminal can
+attach to a session at a time, and different sessions can run concurrently.
+Use `uvim --close work` from any shell or `:qa` from the attached editor to
+stop the server. Both check for unsaved buffers.
+
+For remote projects, install the same uVim build on both machines and put
+`uvimserver` on the remote SSH account's PATH. Use a host where SSH access and
+TCP forwarding are enabled.
+
+```sh
+uvim --newsession work-remote --ip 192.0.2.10 --port 4567 /srv/work
+uvim --newsession tools-remote --ip 192.0.2.20 --port 4567 /srv/tools
+uvim --attach work-remote
+```
+
+`--ip` accepts an IP address or an SSH host alias. Remote paths are interpreted
+on the remote machine, starting in the SSH account's home directory. The uVim
+port listens on `127.0.0.1` on the server machine and is forwarded through SSH
+for remote sessions. If you omit `--port`, the server chooses a free port.
+The client stores each name and endpoint in its private registry under
+`$XDG_STATE_HOME/uvim/sessions` (defaults to `~/.local/state/uvim/sessions`).
+uVim deletes the corresponding `<name>.session` file when it confirms the
+server has stopped.
+Use `uvim --sessions` or `uvim -s` to check saved endpoints, remove stale
+entries, and list the remaining names and endpoints. An unsuccessful
+`uvim --attach <name>` or `uvim --session <name>` also removes the entry
+if uVim confirms its server has stopped. Use `uvim --updatesessions` to
+refresh the registry without listing the sessions. Run `uvim --clearsessions` to force-close all
+registered sessions and remove stale entries. Like `:q!`, this discards
+unsaved edits. If a remote host cannot be checked, uVim reports the failure and
+keeps its entries so you can retry.
+
+The editor uses the same terminal interface. File operations, project commands,
+and language servers run on the session host. The terminal and system clipboard
+run on the client. Built-in editor features use the installed server build.
 
 ## Release notes
 
@@ -510,6 +563,13 @@ Toggle **Hex and bit editors** under **Editor Features** in `uvim-config`, or us
 `--enable hex-editor` or `--disable hex-editor` when generating a profile.
 For direct CMake builds, set `UVIM_ENABLE_HEX_EDITOR` to `ON` or `OFF`.
 
+The `basic` and `full` profiles enable named sessions. The size-focused
+`embedded`, `vi-real`, `vi-min`, and `minimal` profiles disable them.
+Toggle **Named sessions** under **Editor Features** in `uvim-config`, or use
+`--enable sessions` or `--disable sessions` to override a profile. For direct
+CMake builds, set `UVIM_ENABLE_SESSIONS` to `ON` or `OFF`. An enabled build
+includes the `uvimserver` companion.
+
 `embedded`, `vi-real`, `vi-min`, and `minimal` select `-Oz`, LTO, dead-code section
 collection, and binary stripping. `basic` and `full` default to Release with
 `-O2`, LTO, and dead-code section collection. Presets are starting points;
@@ -703,7 +763,7 @@ Options after `--preset` modify the selected profile:
 ```
 
 Available feature names include `browser-tools`, `auxiliary-views`, `git`,
-`search`, `rg-cache`, `formatters`, `clipboard`, `asm-view`, `asm-docs`, `struct-size`,
+`search`, `rg-cache`, `formatters`, `clipboard`, `sessions`, `asm-view`, `asm-docs`, `struct-size`,
 `color-tools`, `terminal-colors`, `modern-keybindings`, `multi-pane-splits`,
 `per-pane-lsp`, `clangd`, `robot-lsp`, `python-lsp`, `mlang-lsp`,
 `mlang-semantic-tokens`, `html-lsp`, `css-lsp`, `json-lsp`, `ts-lsp`, `tests`,

@@ -9,6 +9,7 @@
 #endif
 #include "log.h"
 #include "os_compat.h"
+#include "session.h"
 #include "text_utils.h"
 #include "theme.h"
 #include <algorithm>
@@ -977,6 +978,19 @@ constexpr HelpRow kHelpGeneral[] = {
 #endif
 };
 
+#ifdef UVIM_ENABLE_SESSIONS
+constexpr HelpRow kHelpSessions[] = {
+    {"-ns, --newsession <name>", "Start and attach to a named server"},
+    {"--ip <host>", "Start the server on this SSH host (default: 127.0.0.1)"},
+    {"--port <port>", "Listen on this server port (default: a free port)"},
+    {"--attach, --session <name>", "Attach to a saved local or remote session"},
+    {"--close <name>", "Stop the named server if its buffers are saved"},
+    {"-s, --sessions", "Refresh and list saved session names and their endpoints"},
+    {"--updatesessions", "Check saved endpoints and remove stale sessions"},
+    {"--clearsessions", "Force-close all saved sessions and remove stale entries"},
+};
+#endif
+
 constexpr std::array<HelpRow, 3> kHelpConfig = {{
     {"--config <path>", "Use custom config path"},
     {"--init-config [path]",
@@ -1134,6 +1148,13 @@ public:
                   << "|dir"
 #endif
                   << "]\n"
+#ifdef UVIM_ENABLE_SESSIONS
+                  << "  " << exe << " --newsession <name> [--ip <host>] [--port <port>] [file|dir]\n"
+                  << "  " << exe << " --attach <name>\n"
+                  << "  " << exe << " --close <name>\n"
+                  << "  " << exe << " --sessions | -s\n"
+                  << "  " << exe << " --updatesessions | --clearsessions\n"
+#endif
                   << "\nOptions:\n";
 
         size_t maxOptLen = 0;
@@ -1143,6 +1164,9 @@ public:
                 maxOptLen = std::max(maxOptLen, row.option.size());
         };
         scan(kHelpGeneral);
+#ifdef UVIM_ENABLE_SESSIONS
+        scan(kHelpSessions);
+#endif
         scan(kHelpConfig);
 #if defined(UVIM_ENABLE_BROWSER_TOOLS) || defined(UVIM_ENABLE_SEARCH_TOOLS) || \
     defined(UVIM_ENABLE_AUXILIARY_VIEWS)
@@ -1198,6 +1222,9 @@ public:
         };
 
         print_section("General:", kHelpGeneral);
+#ifdef UVIM_ENABLE_SESSIONS
+        print_section("Sessions:", kHelpSessions);
+#endif
         print_section("Config:", kHelpConfig);
 #if defined(UVIM_ENABLE_BROWSER_TOOLS) || defined(UVIM_ENABLE_SEARCH_TOOLS) || \
     defined(UVIM_ENABLE_AUXILIARY_VIEWS)
@@ -2232,7 +2259,7 @@ struct EditorSettings
     }
 };
 
-int main(int argc, char* argv[])
+static int runEditor(int argc, char* argv[])
 {
     std::setlocale(LC_CTYPE, "");
     const cli::Options opts = cli::CommandLine::parse(argc, argv);
@@ -2447,4 +2474,11 @@ int main(int argc, char* argv[])
 
     editor.run();
     return 0;
+}
+
+int main(int argc, char* argv[])
+{
+    if(const auto result = session::dispatch(argc, argv, runEditor))
+        return *result;
+    return runEditor(argc, argv);
 }

@@ -1,4 +1,5 @@
 #include "terminal.h"
+#include "session.h"
 
 #include <array>
 #include <cerrno>
@@ -376,6 +377,9 @@ void Terminal::enableRawMode()
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
     rawModeEnabled = true;
 
+    if(session::hosted)
+        return;
+
     // Disable mouse reporting and use alternate screen to avoid scrollback.
     write("\x1b[?1049h");
     write("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l");
@@ -403,6 +407,9 @@ void Terminal::disableRawMode()
 #else
     tcsetattr(STDIN_FILENO, TCSAFLUSH, &originalTermios);
     rawModeEnabled = false;
+
+    if(session::hosted)
+        return;
 
     // Restore normal screen and ensure mouse reporting stays disabled.
     write("\x1b[?25h"); // Show cursor
@@ -1057,10 +1064,15 @@ int Terminal::readKey()
     // events (key-up, focus, resize) were in the console input buffer.  Retry
     // until a real key arrives — this is an infinite-timeout call so -1 never
     // means "timed out".
+    const int timeoutMs = session::closePending ? 50 : -1;
     int k;
     do
     {
-        k = readKeyInternal(-1);
+        // Cancel a hosted editor's pending key prompt so its main loop can
+        // check for unsaved buffers before acknowledging a close request.
+        if(session::closePending && session::closePending())
+            return keyCode(control::ControlKey::ESC);
+        k = readKeyInternal(timeoutMs);
     } while(k < 0);
     return k;
 }

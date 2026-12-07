@@ -3484,8 +3484,9 @@ std::optional<ModeState> FileBrowserMode::executeCommand(
                 return true;
             }
 
-            // Quit all commands - delegate to editor to quit entire application
-            if(cmd == "qa" || cmd == "qall" || cmd == "qa!" || cmd == "qall!" ||
+            // Delegate commands that affect the whole editor.
+            if((cmd == "detach" && args.empty()) || cmd == "qa" ||
+               cmd == "qall" || cmd == "qa!" || cmd == "qall!" ||
                cmd == "wqa" || cmd == "wqall" || cmd == "xa")
             {
                 ctx.executeCommand(cmd);

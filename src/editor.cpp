@@ -11,6 +11,7 @@
 #include "editor_definition_controller.h"
 #include "editor_drawing_controller.h"
 #include "editor_editing_controller.h"
+#include "editor_execution_command_helpers.h"
 #include "editor_file_controller.h"
 #include "editor_file_type_controller.h"
 #include "editor_git_controller.h"
@@ -31,6 +32,7 @@
 #include "mode_state_machine.h"
 #include "process_pipe.h"
 #include "robot_utilities.h"
+#include "session.h"
 #include "stdlib_goto.h"
 #include "symbol_popup_utilities.h"
 #include "syntax_highlighter.h"
@@ -3262,6 +3264,19 @@ void Editor::run()
 
     while(true)
     {
+        if(session::takeCloseRequest)
+        {
+            const auto request = session::takeCloseRequest();
+            if(request == session::CloseRequest::Force)
+                command::execution::detail::clearAndExit();
+            if(request == session::CloseRequest::SaveChecked)
+            {
+                if(!command::execution::detail::hasDirtyBuffers(*this))
+                    command::execution::detail::clearAndExit();
+                session::rejectCloseRequest();
+            }
+        }
+
         handleResize();
         serviceTasks();
         int c = Terminal::readKeyTimeout(50);
@@ -3304,7 +3319,7 @@ void Editor::run()
         }
         // Apply a burst of ready keys first, then render once.
         modeController->handleKeypress(c);
-        while(true)
+        while(!session::closePending || !session::closePending())
         {
             int next = Terminal::readKeyTimeout(0);
             if(next < 0)

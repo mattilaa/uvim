@@ -2,6 +2,8 @@
 #include "editor.h"
 #include "enablelog.h"
 #include "process_pipe.h"
+#include "session.h"
+#include "system_clipboard.h"
 #include "syntax_highlighter.h"
 #include "text_utils.h"
 #include <algorithm>
@@ -640,50 +642,11 @@ void Editor::yankSelection()
     }
 }
 
-// System clipboard support
-static std::vector<std::string> getClipboardCommand()
-{
-#ifdef __APPLE__
-    return {"pbpaste"};
-#elif defined(_WIN32)
-    // TODO: Win32 clipboard via OpenClipboard/GetClipboardData(CF_UNICODETEXT)
-    return {};
-#else
-    if(system("which xclip > /dev/null 2>&1") == 0)
-        return {"xclip", "-selection", "clipboard", "-o"};
-    if(system("which xsel > /dev/null 2>&1") == 0)
-        return {"xsel", "--clipboard", "--output"};
-    return {};
-#endif
-}
-
-static std::vector<std::string> setClipboardCommand()
-{
-#ifdef __APPLE__
-    return {"pbcopy"};
-#elif defined(_WIN32)
-    // TODO: Win32 clipboard via OpenClipboard/SetClipboardData
-    return {};
-#else
-    if(system("which xclip > /dev/null 2>&1") == 0)
-        return {"xclip", "-selection", "clipboard"};
-    if(system("which xsel > /dev/null 2>&1") == 0)
-        return {"xsel", "--clipboard", "--input"};
-    return {};
-#endif
-}
-
 std::string Editor::getSystemClipboard()
 {
-    auto cmd = getClipboardCommand();
-    if(cmd.empty())
-        return "";
-
-    ProcessPipe pipe(cmd);
-    if(!pipe)
-        return "";
-
-    return pipe.readAll(256);
+    if(session::readClipboard)
+        return session::readClipboard();
+    return system_clipboard::read();
 }
 
 void Editor::setSystemClipboard(const std::string& text)
@@ -695,22 +658,12 @@ void Editor::setSystemClipboard(const std::string& text)
         useSystemClipboard);
 
     if(text.empty())
-    {
-        LOG_DEBUG(LOG, "setSystemClipboard: text is empty, returning");
-        return;
-    }
-
-    auto cmd = setClipboardCommand();
-    if(cmd.empty())
         return;
 
-    ProcessPipe pipe(cmd, "w");
-    if(!pipe)
-        return;
-
-    pipe.write(text);
-    pipe.flush();
-    pipe.close();
+    if(session::writeClipboard)
+        session::writeClipboard(text);
+    else
+        system_clipboard::write(text);
 }
 
 void Editor::yankToSystemClipboard()
