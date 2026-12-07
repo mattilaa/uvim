@@ -1,6 +1,7 @@
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -138,6 +139,12 @@ class UvimTui:
             self.child.close(force=True)
             self.child = None
 
+    def kill_uvim_client(self):
+        self._ensure_child()
+        self.child.kill(signal.SIGKILL)
+        self.child.close(force=True)
+        self.child = None
+
     def stop_uvim(self):
         if not self.child:
             return
@@ -253,3 +260,6 @@ def wait_for_exit(timeout=5.0):
 
 def stop_uvim():
     _TUI.stop_uvim()
+
+def kill_uvim_client():
+    _TUI.kill_uvim_client()
