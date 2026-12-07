@@ -1415,6 +1415,8 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:e!%` or `:edit!%` - Force reload current file",
             "  `:q`              - Quit (fails if unsaved changes)",
             "  `:q!`             - Force quit without saving",
+            "  `:detach`         - Detach and leave the named session running",
+            "                       Reattach with `uvim --attach <name>`",
             "  `:wq` or `:x`     - Save and quit",
             "  `:qw`             - Save and quit",
             "  `:qw!`            - Force write all buffers and quit",

@@ -980,12 +980,14 @@ constexpr HelpRow kHelpGeneral[] = {
 
 #ifdef UVIM_ENABLE_SESSIONS
 constexpr HelpRow kHelpSessions[] = {
-    {"--newsession <name>", "Start and attach to a named server"},
+    {"-ns, --newsession <name>", "Start and attach to a named server"},
     {"--ip <host>", "Start the server on this SSH host (default: 127.0.0.1)"},
     {"--port <port>", "Listen on this server port (default: a free port)"},
     {"--attach, --session <name>", "Attach to a saved local or remote session"},
     {"--close <name>", "Stop the named server if its buffers are saved"},
-    {"-s, --sessions", "List saved session names and their host:port endpoints"},
+    {"-s, --sessions", "Refresh and list saved session names and their endpoints"},
+    {"--updatesessions", "Check saved endpoints and remove stale sessions"},
+    {"--clearsessions", "Force-close all saved sessions and remove stale entries"},
 };
 #endif
 
@@ -1151,6 +1153,7 @@ public:
                   << "  " << exe << " --attach <name>\n"
                   << "  " << exe << " --close <name>\n"
                   << "  " << exe << " --sessions | -s\n"
+                  << "  " << exe << " --updatesessions | --clearsessions\n"
 #endif
                   << "\nOptions:\n";
 

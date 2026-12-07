@@ -3264,11 +3264,17 @@ void Editor::run()
 
     while(true)
     {
-        if(session::takeCloseRequest && session::takeCloseRequest())
+        if(session::takeCloseRequest)
         {
-            if(!command::execution::detail::hasDirtyBuffers(*this))
+            const auto request = session::takeCloseRequest();
+            if(request == session::CloseRequest::Force)
                 command::execution::detail::clearAndExit();
-            session::rejectCloseRequest();
+            if(request == session::CloseRequest::SaveChecked)
+            {
+                if(!command::execution::detail::hasDirtyBuffers(*this))
+                    command::execution::detail::clearAndExit();
+                session::rejectCloseRequest();
+            }
         }
 
         handleResize();

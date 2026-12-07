@@ -1,6 +1,7 @@
 #include "editor_command_controller.h"
 #include "editor.h"
 #include "editor_utils.h"
+#include "session.h"
 #include "substitute_command.h"
 #ifndef UVIM_MINIMAL
 #include "widgets/command_history_popup.h"
@@ -767,11 +768,19 @@ std::vector<std::string> Editor::getCommandCompletionsImpl(
                          const std::string& value) -> bool
     { return std::find(list.begin(), list.end(), value) != list.end(); };
 
-    const std::vector<std::string>* activeList = &baseCommands;
+    static const auto sessionCommands = []
+    {
+        auto commands = baseCommands;
+        commands.emplace_back("detach");
+        return commands;
+    }();
+
+    const auto* activeList =
+        session::detachClient ? &sessionCommands : &baseCommands;
     std::vector<std::string> fileBrowserCommands;
     if(mode == FILE_BROWSER)
     {
-        fileBrowserCommands = baseCommands;
+        fileBrowserCommands = *activeList;
         const std::vector<std::string> extras = {
             "delete",
             "d",

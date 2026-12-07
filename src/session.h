@@ -12,7 +12,13 @@ std::optional<int> dispatch(int argc, char** argv, EditorMain editorMain);
 inline bool hosted = false;
 inline void (*detachClient)() = nullptr;
 inline bool (*closePending)() = nullptr;
-inline bool (*takeCloseRequest)() = nullptr;
+enum class CloseRequest
+{
+    None,
+    SaveChecked,
+    Force
+};
+inline CloseRequest (*takeCloseRequest)() = nullptr;
 inline void (*rejectCloseRequest)() = nullptr;
 inline std::string (*readClipboard)() = nullptr;
 inline void (*writeClipboard)(const std::string&) = nullptr;

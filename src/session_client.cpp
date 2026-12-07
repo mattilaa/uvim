@@ -167,9 +167,8 @@ public:
     }
 };
 
-int listSessions()
+std::vector<std::string> sessionNames(const SessionRegistry& registry)
 {
-    const SessionRegistry registry(false);
     std::vector<std::string> names;
     if(registry.fd)
     {
@@ -185,8 +184,13 @@ int listSessions()
     }
 
     std::sort(names.begin(), names.end());
+    return names;
+}
+
+int listSessions(const SessionRegistry& registry)
+{
     bool listed = false;
-    for(const auto& name : names)
+    for(const auto& name : sessionNames(registry))
     {
         const SessionRecord record(registry, name);
         if(const auto endpoint = record.load())
@@ -403,11 +407,14 @@ public:
             nonblocking(fd);
     }
 
-    Frame request(Message type, std::string_view token)
+    Frame request(
+        Message type,
+        std::string_view token,
+        std::chrono::seconds timeout = 60s)
     {
         std::string outgoing;
         queue(outgoing, type, token);
-        const auto deadline = Clock::now() + 60s;
+        const auto deadline = Clock::now() + timeout;
         while(!outgoing.empty())
         {
             if(!waitFor(fd, POLLOUT, deadline) || !writeReady(fd, outgoing))
@@ -425,17 +432,34 @@ public:
     }
 };
 
+class AttachFailed : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
+
 AttachResult attach(const Endpoint& endpoint)
 {
     SessionConnection connection(endpoint);
     const int fd = connection.fd;
     if(fd < 0)
         return AttachResult::Missing;
-    auto frame = connection.request(Message::Hello, endpoint.token);
+    Frame frame{};
+    try
+    {
+        frame = connection.request(Message::Hello, endpoint.token);
+    }
+    catch(const std::runtime_error& error)
+    {
+        throw AttachFailed(error.what());
+    }
     if(frame.type == Message::Busy)
         throw std::runtime_error("this session already has an attached client");
     if(frame.type != Message::Ready)
         throw std::runtime_error("unexpected session handshake");
+    if(!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO))
+        throw std::runtime_error(
+            "session clients require an interactive terminal");
 
     ClientTerminal terminal;
     auto& incoming = connection.incoming;
@@ -559,6 +583,170 @@ void closeSession(const SessionRegistry& registry, const std::string& name)
     std::cout << "Closed session " << name << '\n';
 }
 
+enum class Maintenance
+{
+    Check,
+    Clear
+};
+enum class Outcome
+{
+    Live,
+    Missing,
+    Closed
+};
+
+Outcome maintainLocally(const Endpoint& endpoint, Maintenance action)
+{
+    SessionConnection connection(endpoint);
+    if(connection.fd < 0)
+        return Outcome::Missing;
+    const auto request =
+        action == Maintenance::Clear ? Message::ForceClose : Message::Probe;
+    Frame reply{};
+    try
+    {
+        reply = connection.request(
+            request,
+            endpoint.token,
+            action == Maintenance::Check ? 5s : 15s);
+    }
+    catch(const std::runtime_error&)
+    {
+        if(action != Maintenance::Check)
+            throw;
+
+        // A server started by an older build only understands the attach
+        // handshake. The connection is released without sending editor input.
+        SessionConnection legacy(endpoint);
+        if(legacy.fd < 0)
+            return Outcome::Missing;
+        reply = legacy.request(Message::Hello, endpoint.token, 5s);
+        if(reply.type == Message::Ready || reply.type == Message::Busy)
+            return Outcome::Live;
+        throw;
+    }
+    if(reply.type == Message::Missing)
+        return Outcome::Missing;
+    if(action == Maintenance::Check && reply.type == Message::Ready)
+        return Outcome::Live;
+    if(action == Maintenance::Clear && reply.type == Message::End)
+        return Outcome::Closed;
+    if(reply.type == Message::Busy)
+        throw std::runtime_error("another close request is in progress");
+    throw std::runtime_error(
+        "uvimserver did not confirm the requested operation");
+}
+
+// Run this helper on the SSH host to distinguish a refused loopback connection
+// from a failed SSH connection. The session token goes over stdin.
+int maintainOnServer(int argc, char** argv)
+{
+    if(argc != 4)
+        throw std::runtime_error("invalid session maintenance request");
+    const std::string_view operation = argv[3];
+    if(operation != "check" && operation != "clear")
+        throw std::runtime_error("invalid session maintenance operation");
+
+    Endpoint endpoint;
+    endpoint.port = portNumber(argv[2]);
+    if(!std::getline(std::cin, endpoint.token) || !validToken(endpoint.token))
+        throw std::runtime_error("invalid session token");
+
+    const auto action =
+        operation == "clear" ? Maintenance::Clear : Maintenance::Check;
+    switch(maintainLocally(endpoint, action))
+    {
+    case Outcome::Live:
+        std::cout << "UVIM1 live\n";
+        break;
+    case Outcome::Missing:
+        std::cout << "UVIM1 missing\n";
+        break;
+    case Outcome::Closed:
+        std::cout << "UVIM1 closed\n";
+        break;
+    }
+    return 0;
+}
+
+Outcome maintainRemotely(const Endpoint& endpoint, Maintenance action)
+{
+    const char* operation = action == Maintenance::Clear ? "clear" : "check";
+    std::vector<std::string> command =
+        {"ssh",
+         "-T",
+         "-o",
+         "ConnectTimeout=5",
+         "--",
+         endpoint.host,
+         "uvimserver --maintain-session " + std::to_string(endpoint.port) +
+             " " + operation};
+    Child ssh;
+    ssh.start(command, true);
+    const int fd = ssh.channel.get();
+    if(!writeAll(fd, endpoint.token + "\n"))
+        throw std::runtime_error("could not send the remote session request");
+
+    std::string response;
+    const auto deadline = Clock::now() + 25s;
+    while(response.size() < 512 && response.find('\n') == std::string::npos &&
+          waitFor(fd, POLLIN, deadline) && readReady(fd, response))
+    {
+    }
+
+    const auto newline = response.find('\n');
+    if(newline != std::string::npos)
+    {
+        response.resize(newline);
+        if(response == "UVIM1 missing")
+            return Outcome::Missing;
+        if(action == Maintenance::Check && response == "UVIM1 live")
+            return Outcome::Live;
+        if(action == Maintenance::Clear && response == "UVIM1 closed")
+            return Outcome::Closed;
+    }
+    throw std::runtime_error("could not verify the session on the SSH host");
+}
+
+Outcome maintainEndpoint(const Endpoint& endpoint, Maintenance action)
+{
+    return endpoint.local() ? maintainLocally(endpoint, action)
+                            : maintainRemotely(endpoint, action);
+}
+
+int maintainSessions(
+    const SessionRegistry& registry,
+    Maintenance action,
+    bool reportChanges)
+{
+    bool success = true;
+    for(const auto& name : sessionNames(registry))
+    {
+        try
+        {
+            const auto endpoint = SessionRecord(registry, name).load();
+            if(!endpoint)
+                continue;
+            const auto outcome = maintainEndpoint(*endpoint, action);
+            if(outcome != Outcome::Live)
+            {
+                forgetIfCurrent(registry, name, *endpoint);
+                if(reportChanges)
+                    std::cout << (outcome == Outcome::Closed
+                                      ? "Closed session "
+                                      : "Removed stale session ")
+                              << name << '\n';
+            }
+        }
+        catch(const std::exception& error)
+        {
+            std::cerr << "uvim: " << name << ": " << error.what() << '\n';
+            success = false;
+        }
+    }
+    return success ? 0 : 1;
+}
+
 enum class Action
 {
     Create,
@@ -607,7 +795,7 @@ int runClient(int argc, char** argv, Action action)
     }
     if(!validHost(endpoint.host))
         throw std::runtime_error("invalid session host");
-    if(!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO))
+    if(create && (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)))
         throw std::runtime_error(
             "session clients require an interactive terminal");
 
@@ -625,13 +813,38 @@ int runClient(int argc, char** argv, Action action)
         }
         else
         {
-            if(!existing)
-                throw std::runtime_error("unknown session " + name);
-            endpoint = *existing;
+            if(existing)
+                endpoint = *existing;
         }
     }
 
-    const auto result = attach(endpoint);
+    if(endpoint.token.empty())
+    {
+        maintainSessions(registry, Maintenance::Check, false);
+        throw std::runtime_error("unknown session " + name);
+    }
+
+    auto result = AttachResult::Detached;
+    try
+    {
+        result = attach(endpoint);
+    }
+    catch(const AttachFailed&)
+    {
+        bool missing = false;
+        try
+        {
+            missing = maintainEndpoint(endpoint, Maintenance::Check) ==
+                      Outcome::Missing;
+        }
+        catch(const std::runtime_error&)
+        {
+            // Keep the mapping when the endpoint could not be verified.
+        }
+        if(!missing)
+            throw;
+        result = AttachResult::Missing;
+    }
     if(result != AttachResult::Detached)
         forgetIfCurrent(registry, name, endpoint);
     if(result == AttachResult::Missing)
@@ -645,11 +858,14 @@ std::optional<int> dispatch(int argc, char** argv, EditorMain editorMain)
 {
     const std::string_view option = argc > 1 ? argv[1] : "";
     const bool server = fs::path(argv[0]).filename() == "uvimserver";
-    const bool create = option == "--newsession";
+    const bool create = option == "--newsession" || option == "-ns";
     const bool attachSession = option == "--attach" || option == "--session";
     const bool close = option == "--close";
     const bool list = option == "--sessions" || option == "-s";
-    if(!server && !create && !attachSession && !close && !list)
+    const bool clear = option == "--clearsessions";
+    const bool update = option == "--updatesessions";
+    if(!server && !create && !attachSession && !close && !list && !clear &&
+       !update)
         return std::nullopt;
 
     try
@@ -658,17 +874,28 @@ std::optional<int> dispatch(int argc, char** argv, EditorMain editorMain)
         std::signal(SIGPIPE, SIG_IGN);
         if(server)
         {
+            if(option == "--maintain-session")
+                return maintainOnServer(argc, argv);
             if(option != "--start-session")
                 throw std::runtime_error(
                     "start uvimserver with uvim --newsession <name>");
             return startServer(argc, argv, editorMain);
         }
-        if(list)
+        if(list || clear || update)
         {
             if(argc != 2)
                 throw std::runtime_error(
                     std::string(option) + " accepts no arguments");
-            return listSessions();
+            const SessionRegistry registry(false);
+            if(list)
+            {
+                maintainSessions(registry, Maintenance::Check, false);
+                return listSessions(registry);
+            }
+            return maintainSessions(
+                registry,
+                clear ? Maintenance::Clear : Maintenance::Check,
+                true);
         }
         return runClient(
             argc,

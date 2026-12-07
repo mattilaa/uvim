@@ -56,6 +56,7 @@ class Relay
     {
         Idle,
         Requested,
+        ForceRequested,
         Checking,
         Rejected
     };
@@ -118,24 +119,32 @@ class Relay
         Frame hello{};
         if(!take(pending.incoming, hello))
             return;
+        const bool forceClose = hello.type == Message::ForceClose;
+        const bool close = hello.type == Message::Close || forceClose;
+        const bool probe = hello.type == Message::Probe;
         if(hello.payload == token)
         {
-            if(hello.type == Message::Close && !closer.fd)
+            if(close && !closer.fd)
             {
                 closer = std::move(pending);
-                closeState = CloseState::Requested;
+                closeState = forceClose ? CloseState::ForceRequested
+                                        : CloseState::Requested;
             }
             else if(hello.type == Message::Hello && !client.fd)
             {
                 client = std::move(pending);
                 queue(client.outgoing, Message::Ready);
             }
-            else if(
-                hello.type == Message::Hello || hello.type == Message::Close)
+            else if(probe || hello.type == Message::Hello || close)
             {
-                queue(pending.outgoing, Message::Busy);
+                queue(pending.outgoing, probe ? Message::Ready : Message::Busy);
                 writeReady(pending.fd.get(), pending.outgoing);
             }
+        }
+        else if((probe || forceClose) && validToken(hello.payload))
+        {
+            queue(pending.outgoing, Message::Missing);
+            writeReady(pending.fd.get(), pending.outgoing);
         }
         pending = {};
     }
@@ -341,14 +350,21 @@ public:
 
     bool closePending() const
     {
-        return closeState == CloseState::Requested;
+        const auto state = closeState.load();
+        return state == CloseState::Requested ||
+               state == CloseState::ForceRequested;
     }
 
-    bool takeClose()
+    CloseRequest takeClose()
     {
-        auto expected = CloseState::Requested;
-        return closeState
-            .compare_exchange_strong(expected, CloseState::Checking);
+        auto state = closeState.load();
+        if((state == CloseState::Requested ||
+            state == CloseState::ForceRequested) &&
+           closeState.compare_exchange_strong(state, CloseState::Checking))
+            return state == CloseState::ForceRequested
+                       ? CloseRequest::Force
+                       : CloseRequest::SaveChecked;
+        return CloseRequest::None;
     }
 
     void rejectClose()
