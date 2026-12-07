@@ -299,6 +299,9 @@ trap cleanup EXIT
 bundle_dir="$stage_dir/$bundle_name"
 mkdir -p "$bundle_dir"
 cp "$binary" "$bundle_dir/uvim"
+if [[ -x "$build_dir/uvimserver" ]] && cmp -s "$binary" "$build_dir/uvimserver"; then
+  cp "$build_dir/uvimserver" "$bundle_dir/uvimserver"
+fi
 cp "$repo_root/LICENSE" "$repo_root/README.md" "$bundle_dir/"
 cp -R "$repo_root/themes" "$bundle_dir/themes"
 printf '%s\n' "$dependency_report" > "$bundle_dir/DEPENDENCIES.txt"

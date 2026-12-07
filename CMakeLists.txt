@@ -572,7 +572,7 @@ set(UVIM_SOURCES
     ${UVIM_OPTIONAL_FEATURE_SOURCES}
 )
 
-add_executable(uvim ${UVIM_SOURCES})
+add_executable(uvim ${UVIM_SOURCES} src/session_client.cpp)
 target_compile_definitions(uvim PRIVATE
     UVIM_VERSION="${UVIM_RELEASE_VERSION}"
     UVIM_BUILD_NUMBER="${UVIM_VERSION_BUILD}"
@@ -623,6 +623,15 @@ elseif(_backend STREQUAL "POSIX")
     target_compile_definitions(uvim PRIVATE UVIM_TERMINAL_POSIX=1)
 else()
     message(FATAL_ERROR "Invalid UVIM_TERMINAL_BACKEND='${UVIM_TERMINAL_BACKEND}'. Use AUTO, POSIX, or WIN32.")
+endif()
+
+# The server uses the same editor build and starts it inside a detached PTY.
+set(UVIM_ENABLE_SESSIONS OFF)
+if((APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND
+   _backend STREQUAL "POSIX" AND NOT UVIM_MINIMAL)
+    target_sources(uvim PRIVATE src/session_server.cpp)
+    target_compile_definitions(uvim PRIVATE UVIM_ENABLE_SESSIONS=1)
+    set(UVIM_ENABLE_SESSIONS ON)
 endif()
 
 message(STATUS "uvim terminal backend: ${_backend}")
@@ -794,6 +803,18 @@ if(UVIM_STRIP_BINARY)
     else()
         message(WARNING "UVIM_STRIP_BINARY=ON requested, but no supported strip tool is available")
     endif()
+endif()
+
+if(UVIM_ENABLE_SESSIONS)
+    if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+        set(_uvim_server_byproduct BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/uvimserver")
+    endif()
+    add_custom_command(TARGET uvim POST_BUILD
+        ${_uvim_server_byproduct}
+        COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:uvim>"
+                "$<TARGET_FILE_DIR:uvim>/uvimserver"
+        COMMENT "Building uvimserver companion"
+    )
 endif()
 
 # yyjson (JSON parsing)
@@ -1283,6 +1304,14 @@ if(UVIM_BUILD_TESTS)
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND AND NOT UVIM_MINIMAL)
+        if(UVIM_ENABLE_SESSIONS)
+            add_test(NAME named_sessions
+                COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/named_sessions_test.py"
+                    "$<TARGET_FILE:uvim>" "$<BOOL:${UVIM_ENABLE_SYSTEM_CLIPBOARD}>"
+            )
+            set_tests_properties(named_sessions PROPERTIES TIMEOUT 60)
+        endif()
         if(UNIX)
             add_test(NAME release_gate
                 COMMAND ${CMAKE_COMMAND}
@@ -1379,6 +1408,13 @@ install(TARGETS uvim
     RUNTIME DESTINATION "${UVIM_INSTALL_BINDIR}"
     COMPONENT uvim
 )
+
+if(UVIM_ENABLE_SESSIONS)
+    install(PROGRAMS "$<TARGET_FILE_DIR:uvim>/uvimserver"
+        DESTINATION "${UVIM_INSTALL_BINDIR}"
+        COMPONENT uvim
+    )
+endif()
 
 if(MSVC AND UVIM_BUILD_TESTS)
     # Apply the same portable CRT policy to our tests and helper executables.

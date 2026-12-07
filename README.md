@@ -91,6 +91,7 @@ Other integrations use the same approach where appropriate:
 - [How to make a release](RELEASE_PROCESS.md#release-checklist)
 - [Supported platforms and builds](#supported-platforms-and-builds)
 - [Build profiles and uvim-config](#build-profiles-and-uvim-config)
+- [Named sessions](#named-sessions)
 - [Runtime configuration](#runtime-configuration)
 - [Themes](#themes)
 - [Generated documentation](#generated-documentation)
@@ -109,6 +110,49 @@ Other integrations use the same approach where appropriate:
 - [Diagnostics](#diagnostics)
 - [Search examples](#search-examples)
 - [Function and local navigation](#function-and-local-navigation)
+
+## Named sessions
+
+Named sessions are available in non-minimal macOS and Linux builds. Each
+session runs in its own background `uvimserver` process and keeps its open
+buffers, unsaved edits, and layout after the client disconnects.
+
+```sh
+uvim --newsession work ./project
+uvim --attach work
+uvim --sessions
+uvim --close work
+```
+
+Use `:detach` to leave the editor running. Closing the terminal also detaches.
+Run `uvim --attach work` to pick up where you left off. `--session` is an
+alias for `--attach`. One terminal can attach to a session at a time, and
+different sessions can run concurrently. Use `uvim --close work` from any
+shell or `:qa` from the attached editor to stop the server. Both check for
+unsaved buffers.
+
+For remote projects, install the same uVim build on both machines and put
+`uvimserver` on the remote SSH account's PATH. Use a host where SSH access and
+TCP forwarding are enabled.
+
+```sh
+uvim --newsession work-remote --ip 192.0.2.10 --port 4567 /srv/work
+uvim --newsession tools-remote --ip 192.0.2.20 --port 4567 /srv/tools
+uvim --attach work-remote
+```
+
+`--ip` accepts an IP address or an SSH host alias. Remote paths are interpreted
+on the remote machine, starting in the SSH account's home directory. The uVim
+port listens on `127.0.0.1` on the server machine and is forwarded through SSH
+for remote sessions. If you omit `--port`, the server chooses a free port.
+The client stores each name and endpoint in its private registry under
+`$XDG_STATE_HOME/uvim/sessions` (defaults to `~/.local/state/uvim/sessions`).
+Use `uvim --sessions` or `uvim -s` to list the saved names and endpoints.
+The list is read locally and can include servers that went offline.
+
+The editor uses the same terminal interface. File operations, project commands,
+and language servers run on the session host. The terminal and system clipboard
+run on the client. Built-in editor features use the installed server build.
 
 ## Release notes
 

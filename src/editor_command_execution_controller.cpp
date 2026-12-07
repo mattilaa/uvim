@@ -2,6 +2,7 @@
 #include "editor_command_controller.h"
 #include "editor_execution_commands.h"
 #include "editor_utils.h"
+#include "session.h"
 
 #include <algorithm>
 #include <memory>
@@ -85,6 +86,11 @@ void EditorCommandController::executeCommand(std::string_view cmd)
 
     command::execution::CommandRequest
         request{std::string(cmd), editor::helper::trim_view(cmd)};
+    if(request.trimmed == "detach" && session::detachClient)
+    {
+        session::detachClient();
+        return;
+    }
 #ifdef UVIM_ENABLE_HEX_EDITOR
     const auto separator = request.trimmed.find(' ');
     const auto name = request.trimmed.substr(0, separator);

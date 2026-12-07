@@ -137,6 +137,11 @@ fi
 mkdir -p "$stage_dir/cli/usr/local/bin" "$stage_dir/components"
 cp "$binary" "$stage_dir/cli/usr/local/bin/uvim"
 chmod 0755 "$stage_dir/cli/usr/local/bin/uvim"
+server_binary="$(dirname "$binary")/uvimserver"
+if [[ -x "$server_binary" ]] && cmp -s "$binary" "$server_binary"; then
+  cp "$server_binary" "$stage_dir/cli/usr/local/bin/uvimserver"
+  chmod 0755 "$stage_dir/cli/usr/local/bin/uvimserver"
+fi
 xattr -cr "$stage_dir/cli"
 COPYFILE_DISABLE=1 pkgbuild --root "$stage_dir/cli" \
   --identifier "$identifier" --version "$short_version" \
