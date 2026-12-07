@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project-local Agent Installation"
+  short_description: "Install skills and agents in the current project"
+  default_prompt: "Use $project-local-agent-install to install this skill or agent in the current project."

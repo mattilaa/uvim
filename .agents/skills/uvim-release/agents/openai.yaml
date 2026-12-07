@@ -1,0 +1,4 @@
+interface:
+  display_name: "uVim Release"
+  short_description: "Prepare uVim releases and verify GitHub Actions"
+  default_prompt: "Use $uvim-release to prepare the next minor uVim release and verify its GitHub Actions pipeline."
