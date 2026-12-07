@@ -124,12 +124,12 @@ uvim --sessions
 uvim --close work
 ```
 
-Use `:detach` to leave the editor running. Closing the terminal also detaches.
-Run `uvim --attach work` to pick up where you left off. `--session` is an
-alias for `--attach`. One terminal can attach to a session at a time, and
-different sessions can run concurrently. Use `uvim --close work` from any
-shell or `:qa` from the attached editor to stop the server. Both check for
-unsaved buffers.
+Use `-ns` as a short form of `--newsession`. Use `:detach` or close the
+terminal to leave the editor running. Run `uvim --attach work` to pick up
+where you left off. `--session` is an alias for `--attach`. One terminal can
+attach to a session at a time, and different sessions can run concurrently.
+Use `uvim --close work` from any shell or `:qa` from the attached editor to
+stop the server. Both check for unsaved buffers.
 
 For remote projects, install the same uVim build on both machines and put
 `uvimserver` on the remote SSH account's PATH. Use a host where SSH access and
@@ -147,8 +147,14 @@ port listens on `127.0.0.1` on the server machine and is forwarded through SSH
 for remote sessions. If you omit `--port`, the server chooses a free port.
 The client stores each name and endpoint in its private registry under
 `$XDG_STATE_HOME/uvim/sessions` (defaults to `~/.local/state/uvim/sessions`).
-Use `uvim --sessions` or `uvim -s` to list the saved names and endpoints.
-The list is read locally and can include servers that went offline.
+Use `uvim --sessions` or `uvim -s` to check saved endpoints, remove stale
+entries, and list the remaining names and endpoints. An unsuccessful
+`uvim --attach <name>` or `uvim --session <name>` also removes the entry
+if uVim confirms its server has stopped. Use `uvim --updatesessions` to
+refresh the registry without listing the sessions. Run `uvim --clearsessions` to force-close all
+registered sessions and remove stale entries. Like `:q!`, this discards
+unsaved edits. If a remote host cannot be checked, uVim reports the failure and
+keeps its entries so you can retry.
 
 The editor uses the same terminal interface. File operations, project commands,
 and language servers run on the session host. The terminal and system clipboard
