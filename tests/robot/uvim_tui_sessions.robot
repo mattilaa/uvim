@@ -116,8 +116,7 @@ Listing And Attaching Clear Killed Server Records
     Wait For Exit
     ${failed} =    Run Session Command    --session    secondary    expected_rc=1
     Should Contain    ${failed.stderr}    session server has stopped
-    ${size} =    Get File Size    ${TEMP_DIR}/state/uvim/sessions/secondary.session
-    Should Be Equal As Integers    ${size}    0
+    File Should Not Exist    ${TEMP_DIR}/state/uvim/sessions/secondary.session
 
 Clear Sessions Force Closes Dirty Sessions And Removes Stale Entries
     Start Local Session    --newsession    secondary
@@ -228,6 +227,8 @@ Close Local Session
 Session List Should Be Empty
     ${listed} =    List Local Sessions    -s
     Should Be Equal    ${listed}    No saved sessions.
+    ${records} =    List Files In Directory    ${TEMP_DIR}/state/uvim/sessions    *.session
+    Should Be Empty    ${records}
 
 File Content Should Be
     [Arguments]    ${path}    ${expected}

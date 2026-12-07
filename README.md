@@ -147,6 +147,8 @@ port listens on `127.0.0.1` on the server machine and is forwarded through SSH
 for remote sessions. If you omit `--port`, the server chooses a free port.
 The client stores each name and endpoint in its private registry under
 `$XDG_STATE_HOME/uvim/sessions` (defaults to `~/.local/state/uvim/sessions`).
+uVim deletes the corresponding `<name>.session` file when it confirms the
+server has stopped.
 Use `uvim --sessions` or `uvim -s` to check saved endpoints, remove stale
 entries, and list the remaining names and endpoints. An unsuccessful
 `uvim --attach <name>` or `uvim --session <name>` also removes the entry

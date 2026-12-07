@@ -96,7 +96,19 @@ def record(environment, name):
     return Path(environment["XDG_STATE_HOME"]) / "uvim" / "sessions" / (name + ".session")
 
 
+def write_record(environment, name, contents):
+    path = record(environment, name)
+    path.write_text(contents, encoding="utf-8")
+    path.chmod(0o600)
+
+
 def check_local(directory, environment):
+    legacy = record(environment, "legacy-empty")
+    legacy.parent.mkdir(mode=0o700, parents=True)
+    write_record(environment, "legacy-empty", "")
+    assert command(directory, environment, "--sessions").stdout == "No saved sessions.\n"
+    assert not legacy.exists()
+
     first_file = directory / "first.txt"
     first_file.write_text("first-buffer\n", encoding="utf-8")
     second_file = directory / "second.txt"
@@ -142,7 +154,7 @@ def check_local(directory, environment):
         first.send(b":wqa\r")
         first.exited()
         assert first_file.read_text() == "unsaved-first-buffer\n"
-        assert not record(environment, "one").read_text()
+        assert not record(environment, "one").exists()
 
     with client(directory, environment, "--session", "two") as second:
         second.expect(b"second-buffer")
@@ -150,8 +162,15 @@ def check_local(directory, environment):
         time.sleep(0.2)  # Let the server enter the blocking character-search prompt.
         assert command(directory, environment, "--close", "two").stdout == "Closed session two\n"
         second.exited()
-        assert not record(environment, "two").read_text()
+        assert not record(environment, "two").exists()
         assert command(directory, environment, "--sessions").stdout == "No saved sessions.\n"
+
+    with client(directory, environment, "--newsession", "two", second_file.name) as second:
+        second.expect(b"second-buffer")
+        assert record(environment, "two").exists()
+        command(directory, environment, "--close", "two")
+        second.exited()
+        assert not record(environment, "two").exists()
 
 
 def check_remote(directory, environment):
@@ -273,11 +292,11 @@ else:
 
     # A failed remote reattach removes the dead endpoint using the SSH host's
     # loopback result. Then restore the entry to exercise explicit refresh.
-    record(env, "remote").write_text(remote_record)
+    write_record(env, "remote", remote_record)
     failed = command(directory, env, "--session", "remote", status=1)
     assert "session server has stopped" in failed.stderr
-    assert not record(env, "remote").read_text()
-    record(env, "remote").write_text(remote_record)
+    assert not record(env, "remote").exists()
+    write_record(env, "remote", remote_record)
     offline = record(env, "offline")
     offline.write_text(remote_record.replace("test-host ", "offline ", 1))
     offline.chmod(0o600)
@@ -288,6 +307,7 @@ else:
     assert "Removed stale session remote" in refreshed.stdout
     assert "Removed stale session wrong-token" in refreshed.stdout
     assert "offline:" in refreshed.stderr
+    assert not record(env, "wrong-token").exists()
     assert command(directory, env, "--sessions").stdout == (
         f"offline\toffline:{port}\nremote-two\tother-host:{other_port}\n"
     )
@@ -299,14 +319,15 @@ else:
         cleared = command(directory, env, "--clearsessions", status=1)
         assert "Closed session remote-two" in cleared.stdout
         assert "offline:" in cleared.stderr
+        assert not record(env, "remote-two").exists()
         other.exited()
         assert (other_remote / filename).read_text() == "other-host-buffer\n"
 
-    record(env, "remote").write_text(remote_record)
+    write_record(env, "remote", remote_record)
     listed = command(directory, env, "--sessions")
     assert listed.stdout == f"offline\toffline:{port}\n"
     assert "offline:" in listed.stderr
-    assert not record(env, "remote").read_text()
+    assert not record(env, "remote").exists()
 
 
 def end_remaining_sessions(environment):

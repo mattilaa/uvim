@@ -101,6 +101,8 @@ public:
 
 class SessionRecord
 {
+    const SessionRegistry& registry;
+    const std::string filename;
     Fd file;
 
 public:
@@ -108,26 +110,56 @@ public:
         const SessionRegistry& registry,
         std::string_view name,
         bool create = false)
+        : registry(registry),
+          filename(std::string(name) + std::string(recordExtension))
     {
         if(!registry.fd)
             return;
-        // Keep the inode stable so simultaneous starts of the same name share
-        // the lock. A cleared record is represented by an empty file.
-        const std::string filename =
-            std::string(name) + std::string(recordExtension);
+
         int flags = O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK;
         if(create)
             flags |= O_CREAT;
-        file = Fd(openat(registry.fd.get(), filename.c_str(), flags, 0600));
-        if(!file && !create && errno == ENOENT)
-            return;
+
+        for(;;)
+        {
+            file = Fd(openat(registry.fd.get(), filename.c_str(), flags, 0600));
+            if(!file && !create && errno == ENOENT)
+                return;
+            struct stat info{};
+            if(!file || fstat(file.get(), &info) < 0 ||
+               !S_ISREG(info.st_mode) || info.st_uid != geteuid() ||
+               (info.st_mode & 077))
+                throw std::runtime_error(
+                    "session record must be a private regular file");
+            if(flock(file.get(), LOCK_EX) < 0)
+                fail("lock session record");
+
+            // A previous lock holder may have removed the record while we
+            // waited. Reopen by name so we never lock or write a stale inode.
+            struct stat current{};
+            if(fstatat(
+                   registry.fd.get(),
+                   filename.c_str(),
+                   &current,
+                   AT_SYMLINK_NOFOLLOW) == 0)
+            {
+                if(info.st_dev == current.st_dev &&
+                   info.st_ino == current.st_ino)
+                    return;
+            }
+            else if(errno != ENOENT)
+                fail("check session record after locking");
+            file.reset();
+        }
+    }
+
+    ~SessionRecord()
+    {
+        // Remove legacy empty records and placeholders from failed starts.
+        // Keep the lock held until after unlinking.
         struct stat info{};
-        if(!file || fstat(file.get(), &info) < 0 || !S_ISREG(info.st_mode) ||
-           info.st_uid != geteuid() || (info.st_mode & 077))
-            throw std::runtime_error(
-                "session record must be a private regular file");
-        if(flock(file.get(), LOCK_EX) < 0)
-            fail("lock session record");
+        if(file && fstat(file.get(), &info) == 0 && info.st_size == 0)
+            unlinkat(registry.fd.get(), filename.c_str(), 0);
     }
 
     std::optional<Endpoint> load() const
@@ -155,15 +187,21 @@ public:
         return endpoint;
     }
 
-    void save(const std::optional<Endpoint>& endpoint) const
+    void save(const Endpoint& endpoint) const
     {
-        std::string data;
-        if(endpoint)
-            data = endpoint->host + " " + std::to_string(endpoint->port) + " " +
-                   endpoint->token + "\n";
+        const auto data = endpoint.host + " " + std::to_string(endpoint.port) +
+                          " " + endpoint.token + "\n";
         if(lseek(file.get(), 0, SEEK_SET) < 0 || !writeAll(file.get(), data) ||
            ftruncate(file.get(), static_cast<off_t>(data.size())) < 0)
             fail("save session record");
+    }
+
+    void remove()
+    {
+        if(unlinkat(registry.fd.get(), filename.c_str(), 0) < 0 &&
+           errno != ENOENT)
+            fail("remove session record");
+        file.reset();
     }
 };
 
@@ -554,9 +592,9 @@ void forgetIfCurrent(
     const std::string& name,
     const Endpoint& endpoint)
 {
-    const SessionRecord record(registry, name);
+    SessionRecord record(registry, name);
     if(record.load() == endpoint)
-        record.save(std::nullopt);
+        record.remove();
 }
 
 void closeSession(const SessionRegistry& registry, const std::string& name)
