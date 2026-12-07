@@ -1,0 +1,30 @@
+if(NOT DEFINED UVIM_CONFIG OR NOT DEFINED TEST_DIRECTORY)
+    message(FATAL_ERROR "UVIM_CONFIG and TEST_DIRECTORY are required")
+endif()
+
+function(check_session_profile name expected)
+    set(directory "${TEST_DIRECTORY}/${name}")
+    execute_process(
+        COMMAND "${UVIM_CONFIG}" ${ARGN} --build-dir "${directory}"
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT "${result}" STREQUAL "0")
+        message(FATAL_ERROR "${name}: ${output}\n${error}")
+    endif()
+    file(READ "${directory}/uvim_config_cache.cmake" cache)
+    file(READ "${directory}/uvim-config.conf" config)
+    if(NOT cache MATCHES "set\\(UVIM_ENABLE_SESSIONS ${expected} CACHE BOOL"
+       OR NOT config MATCHES "sessions=${expected}")
+        message(FATAL_ERROR "${name}: expected named sessions ${expected}")
+    endif()
+endfunction()
+
+foreach(preset IN ITEMS embedded vi-real vi-min minimal)
+    check_session_profile("${preset}" OFF --preset "${preset}")
+endforeach()
+foreach(preset IN ITEMS basic full)
+    check_session_profile("${preset}" ON --preset "${preset}")
+endforeach()
+check_session_profile(disabled OFF --preset full --disable sessions)
+check_session_profile(enabled ON --preset embedded --enable sessions)
+check_session_profile(imported_on ON --import "${TEST_DIRECTORY}/enabled/uvim-config.conf")
+check_session_profile(imported_off OFF --import "${TEST_DIRECTORY}/disabled/uvim-config.conf")

@@ -113,8 +113,9 @@ Other integrations use the same approach where appropriate:
 
 ## Named sessions
 
-Named sessions are available in non-minimal macOS and Linux builds. Each
-session runs in its own background `uvimserver` process and keeps its open
+Named sessions are available on macOS and Linux with the POSIX backend.
+The `basic` and `full` profiles enable them by default. Each session runs
+in its own background `uvimserver` process and keeps its open
 buffers, unsaved edits, and layout after the client disconnects.
 
 ```sh
@@ -562,6 +563,13 @@ Toggle **Hex and bit editors** under **Editor Features** in `uvim-config`, or us
 `--enable hex-editor` or `--disable hex-editor` when generating a profile.
 For direct CMake builds, set `UVIM_ENABLE_HEX_EDITOR` to `ON` or `OFF`.
 
+The `basic` and `full` profiles enable named sessions. The size-focused
+`embedded`, `vi-real`, `vi-min`, and `minimal` profiles disable them.
+Toggle **Named sessions** under **Editor Features** in `uvim-config`, or use
+`--enable sessions` or `--disable sessions` to override a profile. For direct
+CMake builds, set `UVIM_ENABLE_SESSIONS` to `ON` or `OFF`. An enabled build
+includes the `uvimserver` companion.
+
 `embedded`, `vi-real`, `vi-min`, and `minimal` select `-Oz`, LTO, dead-code section
 collection, and binary stripping. `basic` and `full` default to Release with
 `-O2`, LTO, and dead-code section collection. Presets are starting points;
@@ -755,7 +763,7 @@ Options after `--preset` modify the selected profile:
 ```
 
 Available feature names include `browser-tools`, `auxiliary-views`, `git`,
-`search`, `rg-cache`, `formatters`, `clipboard`, `asm-view`, `asm-docs`, `struct-size`,
+`search`, `rg-cache`, `formatters`, `clipboard`, `sessions`, `asm-view`, `asm-docs`, `struct-size`,
 `color-tools`, `terminal-colors`, `modern-keybindings`, `multi-pane-splits`,
 `per-pane-lsp`, `clangd`, `robot-lsp`, `python-lsp`, `mlang-lsp`,
 `mlang-semantic-tokens`, `html-lsp`, `css-lsp`, `json-lsp`, `ts-lsp`, `tests`,

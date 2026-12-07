@@ -768,15 +768,19 @@ std::vector<std::string> Editor::getCommandCompletionsImpl(
                          const std::string& value) -> bool
     { return std::find(list.begin(), list.end(), value) != list.end(); };
 
-    static const auto sessionCommands = []
+    const auto* activeList = &baseCommands;
+#ifdef UVIM_ENABLE_SESSIONS
+    if(session::detachClient)
     {
-        auto commands = baseCommands;
-        commands.emplace_back("detach");
-        return commands;
-    }();
-
-    const auto* activeList =
-        session::detachClient ? &sessionCommands : &baseCommands;
+        static const auto sessionCommands = []
+        {
+            auto commands = baseCommands;
+            commands.emplace_back("detach");
+            return commands;
+        }();
+        activeList = &sessionCommands;
+    }
+#endif
     std::vector<std::string> fileBrowserCommands;
     if(mode == FILE_BROWSER)
     {

@@ -106,6 +106,11 @@ else()
     set(_uvim_hex_editor_default ON)
 endif()
 option(UVIM_ENABLE_HEX_EDITOR "Build the hex and binary bit editors" ${_uvim_hex_editor_default})
+set(_uvim_sessions_default OFF)
+if(NOT UVIM_MINIMAL AND (APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+    set(_uvim_sessions_default ON)
+endif()
+option(UVIM_ENABLE_SESSIONS "Build the named-session client and uvimserver" ${_uvim_sessions_default})
 option(UVIM_ENABLE_MODERN_KEYBINDINGS "Build non-vi convenience keybindings such as leader buffer/split shortcuts and Ctrl-Shift-h/j/k/l pane focus" ON)
 option(UVIM_ENABLE_MULTI_PANE_SPLITS "Build nested multi-pane split support instead of the older single split pair" ON)
 option(UVIM_ENABLE_PER_PANE_LSP "Refresh and draw LSP diagnostics/semantic state for each visible split pane" ON)
@@ -626,12 +631,14 @@ else()
 endif()
 
 # The server uses the same editor build and starts it inside a detached PTY.
-set(UVIM_ENABLE_SESSIONS OFF)
-if((APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND
-   _backend STREQUAL "POSIX" AND NOT UVIM_MINIMAL)
+if(UVIM_ENABLE_SESSIONS AND (NOT _backend STREQUAL "POSIX" OR
+   NOT (APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")))
+    message(STATUS "Named sessions disabled: a macOS or Linux POSIX backend is required")
+    set(UVIM_ENABLE_SESSIONS OFF)
+endif()
+if(UVIM_ENABLE_SESSIONS)
     target_sources(uvim PRIVATE src/session_server.cpp)
     target_compile_definitions(uvim PRIVATE UVIM_ENABLE_SESSIONS=1)
-    set(UVIM_ENABLE_SESSIONS ON)
 endif()
 
 message(STATUS "uvim terminal backend: ${_backend}")
@@ -666,6 +673,7 @@ uvim_status_bool("color tools" UVIM_ENABLE_COLOR_TOOLS)
 uvim_status_bool("terminal colors" UVIM_ENABLE_TERMINAL_COLORS)
 uvim_status_bool("rendered Markdown" UVIM_ENABLE_MARKDOWN_RENDER)
 uvim_status_bool("hex and bit editors" UVIM_ENABLE_HEX_EDITOR)
+uvim_status_bool("named sessions" UVIM_ENABLE_SESSIONS)
 uvim_status_bool("modern keybindings" UVIM_ENABLE_MODERN_KEYBINDINGS)
 uvim_status_bool("multi-pane splits" UVIM_ENABLE_MULTI_PANE_SPLITS)
 uvim_status_bool("per-pane LSP" UVIM_ENABLE_PER_PANE_LSP)
@@ -814,6 +822,11 @@ if(UVIM_ENABLE_SESSIONS)
         COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:uvim>"
                 "$<TARGET_FILE_DIR:uvim>/uvimserver"
         COMMENT "Building uvimserver companion"
+    )
+elseif(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Remove the generated companion when reusing an enabled build directory.
+    add_custom_command(TARGET uvim POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E remove -f "$<TARGET_FILE_DIR:uvim>/uvimserver"
     )
 endif()
 
@@ -1236,6 +1249,9 @@ if(UVIM_BUILD_TESTS)
     if(UVIM_ENABLE_HEX_EDITOR)
         target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_HEX_EDITOR=1)
     endif()
+    if(UVIM_ENABLE_SESSIONS)
+        target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_SESSIONS=1)
+    endif()
     if(UVIM_ENABLE_MODERN_KEYBINDINGS)
         target_compile_definitions(real_mode_transitions_tests PRIVATE UVIM_ENABLE_MODERN_KEYBINDINGS=1)
     endif()
@@ -1295,6 +1311,12 @@ if(UVIM_BUILD_TESTS)
             "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/hex editor profiles"
             -P ${CMAKE_SOURCE_DIR}/tests/hex_editor_build_profiles_test.cmake)
 
+    add_test(NAME session_build_profiles
+        COMMAND ${CMAKE_COMMAND}
+            "-DUVIM_CONFIG=$<TARGET_FILE:uvim-config>"
+            "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/session profiles"
+            -P ${CMAKE_SOURCE_DIR}/tests/session_build_profiles_test.cmake)
+
     # `uvim --version` must print the release version; release tags
     # (vMAJOR.MINOR.PATCH) are checked against it by the release scripts.
     string(REPLACE "." "\\." _uvim_version_regex "${UVIM_RELEASE_VERSION}")
@@ -1303,15 +1325,15 @@ if(UVIM_BUILD_TESTS)
         PASS_REGULAR_EXPRESSION "^uvim ${_uvim_version_regex} \\(build [0-9]+\\)")
 
     find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND AND UVIM_ENABLE_SESSIONS)
+        add_test(NAME named_sessions
+            COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/named_sessions_test.py"
+                "$<TARGET_FILE:uvim>" "$<BOOL:${UVIM_ENABLE_SYSTEM_CLIPBOARD}>"
+        )
+        set_tests_properties(named_sessions PROPERTIES TIMEOUT 60)
+    endif()
     if(Python3_Interpreter_FOUND AND NOT UVIM_MINIMAL)
-        if(UVIM_ENABLE_SESSIONS)
-            add_test(NAME named_sessions
-                COMMAND "${Python3_EXECUTABLE}"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/named_sessions_test.py"
-                    "$<TARGET_FILE:uvim>" "$<BOOL:${UVIM_ENABLE_SYSTEM_CLIPBOARD}>"
-            )
-            set_tests_properties(named_sessions PROPERTIES TIMEOUT 60)
-        endif()
         if(UNIX)
             add_test(NAME release_gate
                 COMMAND ${CMAKE_COMMAND}

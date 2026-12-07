@@ -290,6 +290,7 @@ struct Config
     bool terminalColors = true;
     bool markdownRender = true;
     bool hexEditor = true;
+    bool namedSessions = true;
     bool embeddedColors = false;
     bool modernKeybindings = true;
     bool multiPaneSplits = true;
@@ -333,6 +334,7 @@ bool operator==(const Config& lhs, const Config& rhs)
            lhs.terminalColors == rhs.terminalColors &&
            lhs.markdownRender == rhs.markdownRender &&
            lhs.hexEditor == rhs.hexEditor &&
+           lhs.namedSessions == rhs.namedSessions &&
            lhs.embeddedColors == rhs.embeddedColors &&
            lhs.modernKeybindings == rhs.modernKeybindings &&
            lhs.multiPaneSplits == rhs.multiPaneSplits &&
@@ -670,6 +672,8 @@ void apply_feature_set(Config& cfg)
     cfg.embeddedColors = false;
     cfg.markdownRender = kFeatureSets[cfg.featureSet] == "full";
     cfg.hexEditor = cfg.featureSet != 0 && cfg.featureSet != 5;
+    cfg.namedSessions = kFeatureSets[cfg.featureSet] == "basic" ||
+                        kFeatureSets[cfg.featureSet] == "full";
     cfg.browserTools = true;
     cfg.auxiliaryViews = true;
     cfg.debugger = cfg.featureSet >= 2;
@@ -1075,6 +1079,15 @@ std::vector<Section> make_sections()
            {},
            "View and edit raw bytes with :hex and :bin. Disable this for a "
            "smaller executable. Off by default in embedded and vi-real."},
+          {ItemKind::Toggle,
+           "Named sessions",
+           "UVIM_ENABLE_SESSIONS",
+           &Config::namedSessions,
+           nullptr,
+           {},
+           "Build uvimserver and let clients detach and reattach to named "
+           "sessions. Available with the POSIX backend on macOS and Linux. "
+           "Enabled by default in basic and full."},
           {ItemKind::Toggle,
            "Rendered Markdown",
            "UVIM_ENABLE_MARKDOWN_RENDER",
@@ -2029,6 +2042,8 @@ bool apply_config_value(
         cfg.markdownRender = parse_bool(value).value_or(cfg.markdownRender);
     else if(key == "hex_editor")
         cfg.hexEditor = parse_bool(value).value_or(cfg.hexEditor);
+    else if(key == "sessions")
+        cfg.namedSessions = parse_bool(value).value_or(cfg.namedSessions);
     else if(key == "modern_keybindings")
         cfg.modernKeybindings =
             parse_bool(value).value_or(cfg.modernKeybindings);
@@ -2201,6 +2216,7 @@ bool write_config_file(
     file << "terminal_colors=" << bool_value(cfg.terminalColors) << "\n";
     file << "markdown_render=" << bool_value(cfg.markdownRender) << "\n";
     file << "hex_editor=" << bool_value(cfg.hexEditor) << "\n";
+    file << "sessions=" << bool_value(cfg.namedSessions) << "\n";
     file << "modern_keybindings=" << bool_value(cfg.modernKeybindings) << "\n";
     file << "multi_pane_splits=" << bool_value(cfg.multiPaneSplits) << "\n";
     file << "per_pane_lsp=" << bool_value(cfg.perPaneLsp) << "\n";
@@ -2425,7 +2441,8 @@ void print_help(std::ostream& out)
            "auxiliary-views, "
            "debugger, asm-view, asm-docs,\n"
         << "  git, search, formatters, clipboard,\n"
-        << "  struct-size, color-tools, terminal-colors, hex-editor, markdown-render, "
+        << "  struct-size, color-tools, terminal-colors, hex-editor, sessions, "
+           "markdown-render, "
            "embedded-colors, tests, "
            "compile-commands, "
            "modern-keybindings, multi-pane-splits, per-pane-lsp,\n"
@@ -2521,6 +2538,8 @@ bool set_feature(
         cfg.markdownRender = enabled;
     else if(equals_ci(name, "hex-editor"))
         cfg.hexEditor = enabled;
+    else if(equals_ci(name, "sessions"))
+        cfg.namedSessions = enabled;
     else if(
         equals_ci(name, "modern-keybindings") ||
         equals_ci(name, "modern-keys") || equals_ci(name, "convenience-keys") ||

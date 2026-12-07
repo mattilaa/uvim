@@ -105,8 +105,10 @@ std::string_view commandDocumentation(std::string_view cmd)
         return "Command palette: search and run commands";
     if(cmd == "functions")
         return "Browse function signatures in the current buffer";
+#ifdef UVIM_ENABLE_SESSIONS
     if(cmd == "detach")
         return "Detach and leave the session running";
+#endif
     if(cmd == "q" || cmd == "quit")
         return "Quit uVim";
     if(cmd == "q!" || cmd == "qa!" || cmd == "qall!")
