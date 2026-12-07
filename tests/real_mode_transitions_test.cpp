@@ -989,6 +989,8 @@ TEST(RealModeTransitionsTest, HelpCommandReferenceMatchesCurrentCommands)
 #endif
     EXPECT_TRUE(contains_help_text(commands->lines, ":edit!%"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":qw!"));
+    EXPECT_TRUE(contains_help_text(commands->lines, ":detach"));
+    EXPECT_TRUE(contains_help_text(commands->lines, "uvim --attach"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":se"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":sc"));
     EXPECT_TRUE(contains_help_text(commands->lines, ":format"));

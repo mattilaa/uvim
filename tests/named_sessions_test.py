@@ -175,6 +175,11 @@ if args[0] == "-nT":
                         "other-host": "UVIM_TEST_OTHER_REMOTE"}[args[2]]])
     os.environ["UVIM_TEST_CLIPBOARD"] = os.path.join(os.getcwd(), "clipboard")
     os.execl("/bin/sh", "sh", "-c", args[3])
+if args[:4] == ["-T", "-o", "ConnectTimeout=5", "--"]:
+    if args[4] == "offline":
+        sys.exit(255)
+    assert args[4] in ("test-host", "other-host")
+    os.execl("/bin/sh", "sh", "-c", args[5])
 assert args[:2] == ["-T", "-W"] and args[3] == "--"
 assert args[4] in ("test-host", "other-host")
 host, port = args[2].rsplit(":", 1)
@@ -250,6 +255,9 @@ else:
         other.send(b":detach\r")
         other.exited()
 
+    checked = command(directory, env, "--updatesessions")
+    assert not checked.stdout
+    remote_record = record(env, "remote").read_text()
     with client(directory, env, "--attach", "remote") as second:
         second.expect(b"remote-buffer")
         second.send(b"ggiworking-\x1b:w\r")
@@ -263,9 +271,42 @@ else:
         command(directory, env, "--close", "remote")
         second.exited()
 
-    assert command(directory, env, "--sessions").stdout == f"remote-two\tother-host:{other_port}\n"
-    command(directory, env, "--close", "remote-two")
-    assert command(directory, env, "--sessions").stdout == "No saved sessions.\n"
+    # A failed remote reattach removes the dead endpoint using the SSH host's
+    # loopback result. Then restore the entry to exercise explicit refresh.
+    record(env, "remote").write_text(remote_record)
+    failed = command(directory, env, "--session", "remote", status=1)
+    assert "session server has stopped" in failed.stderr
+    assert not record(env, "remote").read_text()
+    record(env, "remote").write_text(remote_record)
+    offline = record(env, "offline")
+    offline.write_text(remote_record.replace("test-host ", "offline ", 1))
+    offline.chmod(0o600)
+    stale_token = record(env, "wrong-token")
+    stale_token.write_text(f"other-host {other_port} {'0' * 64}\n")
+    stale_token.chmod(0o600)
+    refreshed = command(directory, env, "--updatesessions", status=1)
+    assert "Removed stale session remote" in refreshed.stdout
+    assert "Removed stale session wrong-token" in refreshed.stdout
+    assert "offline:" in refreshed.stderr
+    assert command(directory, env, "--sessions").stdout == (
+        f"offline\toffline:{port}\nremote-two\tother-host:{other_port}\n"
+    )
+
+    with client(directory, env, "--attach", "remote-two") as other:
+        other.expect(b"other-host-buffer")
+        other.send(b"iunsaved-\x1b")
+        other.expect(b"unsaved-other-host-buffer")
+        cleared = command(directory, env, "--clearsessions", status=1)
+        assert "Closed session remote-two" in cleared.stdout
+        assert "offline:" in cleared.stderr
+        other.exited()
+        assert (other_remote / filename).read_text() == "other-host-buffer\n"
+
+    record(env, "remote").write_text(remote_record)
+    listed = command(directory, env, "--sessions")
+    assert listed.stdout == f"offline\toffline:{port}\n"
+    assert "offline:" in listed.stderr
+    assert not record(env, "remote").read_text()
 
 
 def end_remaining_sessions(environment):
