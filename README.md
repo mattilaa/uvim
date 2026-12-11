@@ -1,6 +1,6 @@
 [![CI](https://github.com/mattilaa/uvim/actions/workflows/ci.yml/badge.svg)](https://github.com/mattilaa/uvim/actions/workflows/ci.yml)
 #### TL;DR
-uVim is a high performance terminal editor made for software developers. Supports macOS / Linux / Windows.
+uVim is a high-performance terminal editor made for software developers (macOS / Linux / Windows). It supports LSPs, also git, has a syntax highlighting for many programming/script languages. It has many advanced features that other editors don't have.
 
 # uVim
 
