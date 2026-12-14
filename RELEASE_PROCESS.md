@@ -67,6 +67,19 @@ the GitHub CLI (`gh`), and the project's build dependencies installed.
    Follow [Checking a release](#checking-a-release) below to verify a download.
    If a package build fails, use [Dry runs, re-runs and fixes](#dry-runs-re-runs-and-fixes).
 
+## Publish with the Codex release agent
+
+Ask Codex to use the `uvim_release_publisher` agent and the
+[`uvim-release` skill](.agents/skills/uvim-release/SKILL.md) to publish the next
+uVim release. An ordinary release increments the patch version. Ask for a
+major release to increment the major version and reset minor and patch to zero.
+
+The agent prepares `feature/release_X.Y.Z`, finishes the release notes, and
+watches GitHub CI on the release branch. After the PR merges, it verifies CI
+on the exact `main` commit and dispatches the release coordinator. GitHub
+Actions builds the packages, creates the annotated tag, and publishes the
+release with the version's README notes in the GitHub Release description.
+
 ## GitHub release coordinator
 
 Select **uVim Release Coordinator** in the GitHub Copilot agent picker. It
