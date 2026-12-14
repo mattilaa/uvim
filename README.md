@@ -82,7 +82,78 @@ Other integrations use the same approach where appropriate:
   command output browsing, and auxiliary developer views
 - POSIX and native Windows terminal backends
 
-![uVim terminal editor demonstration](docs/uvim.gif)
+### Feature demos
+
+#### Fuzzy Find
+
+Press `Ctrl-P`, type a few letters from the filename, then press `Enter`
+to open the match.
+
+![uVim fuzzy finder selecting and opening test_app.py](docs/demos/fuzzy-find.gif)
+
+<details>
+<summary>Modal editing</summary>
+
+Open a line with `O`, type the edit, press `Esc`, and save with `:w`.
+
+![Inserting a line and saving it in uVim](docs/demos/modal-editing.gif)
+
+</details>
+
+<details>
+<summary>Project grep</summary>
+
+Use `Ctrl-A` to search across files and move through the results.
+
+![Searching two Python files and selecting a grep result](docs/demos/project-grep.gif)
+
+</details>
+
+<details>
+<summary>Command palette</summary>
+
+Press `Space Space` and search for the command by name. This demo opens a
+horizontal split.
+
+![Opening a horizontal split from the command palette](docs/demos/command-palette.gif)
+
+</details>
+
+<details>
+<summary>Hex view</summary>
+
+Open a file in hex view with `:hex <file>` and move through its bytes.
+
+![Navigating the byte and ASCII columns in hex view](docs/demos/hex-view.gif)
+
+</details>
+
+<details>
+<summary>Named sessions</summary>
+
+Use `:detach` to leave a session running and `uvim --attach <name>` to
+resume the unsaved draft.
+
+![Detaching from a named session and reattaching from the shell](docs/demos/named-sessions.gif)
+
+</details>
+
+<details>
+<summary>Regenerate the demo GIFs</summary>
+
+Run this from the repository root on macOS or Linux with a full uVim build and
+`ripgrep` on your PATH. The recorder drives the editor in a temporary project.
+
+```sh
+python3 -m pip install -r scripts/requirements-readme-demo.txt
+python3 scripts/generate_readme_demo.py --binary build/uvim
+```
+
+The script writes one GIF per feature to `docs/demos/`. Use
+`--demo fuzzy-find` to regenerate just that clip, `--output-dir` to write
+elsewhere, or `--font` to provide a monospace font.
+
+</details>
 
 ## Contents
 
