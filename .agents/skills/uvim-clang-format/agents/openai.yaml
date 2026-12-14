@@ -1,0 +1,4 @@
+interface:
+  display_name: "uVim Clang Format"
+  short_description: "Format C and C++ changes before committing"
+  default_prompt: "Use $uvim-clang-format to format the C and C++ changes before committing."

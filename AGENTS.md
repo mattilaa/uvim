@@ -10,3 +10,7 @@ specifies a different branch.
 Use the [`uvim-commit` skill](.agents/skills/uvim-commit/SKILL.md) when
 drafting or creating a commit. Write a short imperative subject, a blank
 line, and a bulleted body.
+
+Before committing C or C++ changes, apply the
+[`uvim-clang-format` skill](.agents/skills/uvim-clang-format/SKILL.md) and
+review the formatted staged diff.
