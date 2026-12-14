@@ -1,10 +1,21 @@
 ---
 name: uvim-commit
-description: Draft or create uVim Git commits with a concise imperative subject and a bulleted body. Use when preparing a commit message or committing uVim changes.
+description: Draft or create uVim Git commits with a concise subject and a bulleted body that summarizes the changes.
 ---
 
-# Write a bulleted commit
+# Write a uVim commit message
 
-Read the [shared uVim commit-message instructions](../../../.github/skills/uvim-commit/SKILL.md). Review the intended diff and use a subject, a blank line, and one `- ` bullet per distinct change, including for a single change. When creating the commit, check the staged diff and verify the resulting message.
+Review the diff for the intended commit. Write a short imperative subject, a blank line, and a body with one `- ` bullet per distinct change. Use one bullet when there is one change. Include verification only when it helps explain the commit and was actually performed.
 
-Before creating a commit that includes C or C++ changes, apply the [uvim-clang-format skill](../uvim-clang-format/SKILL.md) and review the formatted staged diff.
+```text
+Add single-bit editing
+
+- Move between individual bits with Shift-H and Shift-L.
+- Flip the selected bit with Space and record the change for undo.
+```
+
+When commit creation is authorized and available, pass the subject and body as separate `git commit -m` arguments, or pass the complete message with `git commit -F`. A read-only agent returns the draft message for the maintainer.
+
+When the commit includes C or C++ changes, apply the
+[uvim-clang-format skill](../uvim-clang-format/SKILL.md) before committing.
+Review the staged diff and verify the resulting commit message.

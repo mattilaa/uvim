@@ -77,7 +77,7 @@ write operation from **Actions → uVim release coordinator → Run workflow**.
 1. Run on `main` with operation `prepare` and the full current `main` commit
    SHA. The workflow creates `release/vX.Y.0` with a one-minor bump. Use the
    compare link in the run summary to open a PR. The version commit uses
-   the repository's [bulleted commit format](.github/skills/uvim-commit/SKILL.md).
+   the repository's [bulleted commit format](.agents/skills/uvim-commit/SKILL.md).
 2. Finish and date the new release notes, then merge the PR. Ask the agent
    to watch the `ci.yml` push run for the resulting `main` SHA.
 3. After that exact CI run succeeds, run operation `publish` on `main` with
