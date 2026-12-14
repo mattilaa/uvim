@@ -2,9 +2,11 @@
 """Record short uVim feature demos as separate animated GIFs."""
 
 import argparse
+import json
 import os
 import random
 import shlex
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -84,6 +86,34 @@ def test_normalize_name():
 """
 DRAFT = "# TODO: export to CSV"
 SIGNATURE = b"UVIM\0\x01\x10\x20\x30\x40\x50\x60\0demo-data\x7f\xff\x10\x20"
+
+CPP_FORMAT = """// Zoom policy for the preview pane.
+
+int clamp_zoom(int value,int lower,int upper){
+if(value<lower){return lower;}
+if(value>upper){return upper;}
+return value;
+}
+"""
+CPP_PREVIEW = """#pragma once
+
+struct Preview
+{
+    /// Draw the current document in the preview pane.
+    void render_preview() const;
+    void render_outline() const;
+    void reset();
+};
+"""
+CPP_MAIN = """#include "preview.hpp"
+
+int main()
+{
+    Preview preview;
+    return 0;
+}
+"""
+CPP_DEMOS = {"clang-format", "clangd-completion", "fuzzy-buffers"}
 
 
 class Terminal:
@@ -327,12 +357,54 @@ def hex_view(demo, terminal):
     demo.frame(terminal, 1700)
 
 
+def clang_format(demo, terminal):
+    demo.frame(terminal, 850)
+    demo.type(terminal, ":format")
+    demo.frame(terminal, 550)
+    demo.press(terminal, ENTER, "clang-format: formatted file", 2200)
+    terminal.expect("int clamp_zoom(int value, int lower, int upper)")
+
+
+def clangd_completion(demo, terminal):
+    terminal.expect("clangd LSP: ready")
+    demo.frame(terminal, 950)
+    demo.press(terminal, "gg4jo", " INSERT ", 270)
+    demo.type(terminal, "preview.")
+    terminal.expect("render_preview")
+    demo.frame(terminal, 1200)
+    demo.type(terminal, "render_p")
+    terminal.expect("render_preview")
+    demo.frame(terminal, 1450)
+    demo.press(terminal, "\t", "preview.render_preview()", 1900)
+    terminal.send(ESCAPE)
+    terminal.expect(" NORMAL ")
+
+
+def fuzzy_buffers(demo, terminal):
+    terminal.send(":e preview.hpp" + ENTER)
+    terminal.expect("struct Preview")
+    terminal.send(":e format.cpp" + ENTER)
+    terminal.expect("int clamp_zoom")
+    terminal.send(":e completion.cpp" + ENTER)
+    terminal.expect("Preview preview;")
+    demo.frame(terminal, 740)
+    demo.press(terminal, "\x17", "Buffers:", 730)
+    demo.type(terminal, "prv.hpp")
+    terminal.expect("1 matches")
+    terminal.expect("preview.hpp")
+    demo.frame(terminal, 1700)
+    demo.press(terminal, ENTER, "struct Preview", 2000)
+
+
 EDITORS = {
     "modal-editing": modal_editing,
     "fuzzy-find": fuzzy_find,
     "project-grep": project_grep,
     "command-palette": command_palette,
     "hex-view": hex_view,
+    "clang-format": clang_format,
+    "clangd-completion": clangd_completion,
+    "fuzzy-buffers": fuzzy_buffers,
 }
 FEATURES = (*EDITORS, "named-sessions")
 
@@ -372,8 +444,26 @@ def named_sessions(demo, binary, editor_args, project, env):
 def record_feature(name, demo, binary, root):
     project = root / "project"
     project.mkdir()
-    (project / "app.py").write_text(APP, encoding="utf-8")
-    (project / "test_app.py").write_text(TEST, encoding="utf-8")
+    if name in CPP_DEMOS:
+        (project / "format.cpp").write_text(CPP_FORMAT, encoding="utf-8")
+        (project / "preview.hpp").write_text(CPP_PREVIEW, encoding="utf-8")
+        (project / "completion.cpp").write_text(CPP_MAIN, encoding="utf-8")
+    else:
+        (project / "app.py").write_text(APP, encoding="utf-8")
+        (project / "test_app.py").write_text(TEST, encoding="utf-8")
+
+    if name == "clang-format":
+        shutil.copyfile(ROOT / ".clang-format", project / ".clang-format")
+    if name == "clangd-completion":
+        source = str(project / "completion.cpp")
+        compile_command = {
+            "directory": str(project),
+            "file": source,
+            "arguments": ["clang++", "-std=c++20", "-c", source],
+        }
+        (project / "compile_commands.json").write_text(
+            json.dumps([compile_command]), encoding="utf-8"
+        )
     if name == "hex-view":
         (project / "signature.bin").write_bytes(SIGNATURE)
     config = root / "demo.toml"
@@ -390,7 +480,18 @@ def record_feature(name, demo, binary, root):
     )
     env.pop("UVIM_KEYLOG", None)
     env.pop("TMUX", None)
-    args = ["--no-git-index", "--config", str(config), "app.py"]
+    args = ["--no-git-index", "--config", str(config)]
+    if name == "clang-format":
+        args.append("format.cpp")
+        initial_text = "int clamp_zoom"
+    elif name in CPP_DEMOS:
+        if name == "clangd-completion":
+            args.extend(["--clangd", "--clangd-path", shutil.which("clangd")])
+        args.append("completion.cpp")
+        initial_text = "Preview preview;"
+    else:
+        args.append("app.py")
+        initial_text = "def normalize_name"
 
     if name == "named-sessions":
         try:
@@ -406,7 +507,7 @@ def record_feature(name, demo, binary, root):
             )
     else:
         with Terminal(binary, args, project, env) as terminal:
-            terminal.expect("def normalize_name")
+            terminal.expect(initial_text)
             EDITORS[name](demo, terminal)
             if name == "modal-editing":
                 if (
@@ -450,7 +551,17 @@ def main():
             raise RuntimeError(
                 "Use a full uVim build with named sessions, hex editing, and search"
             )
-        for name in dict.fromkeys(args.demo or FEATURES):
+        names = dict.fromkeys(args.demo or FEATURES)
+        if "clang-format" in names and not shutil.which("clang-format"):
+            raise RuntimeError("The clang-format demo requires clang-format on PATH")
+        if "clangd-completion" in names:
+            if "--clangd " not in help_text:
+                raise RuntimeError(
+                    "The uVim build needs clangd support for the completion demo"
+                )
+            if not shutil.which("clangd"):
+                raise RuntimeError("The completion demo requires clangd on PATH")
+        for name in names:
             demo = Recording(args.font)
             with tempfile.TemporaryDirectory(prefix="uvim-demo-") as directory:
                 record_feature(name, demo, binary, Path(directory))
