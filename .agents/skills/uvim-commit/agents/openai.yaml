@@ -1,0 +1,4 @@
+interface:
+  display_name: "uVim Commit"
+  short_description: "Write uVim commits with a bulleted body"
+  default_prompt: "Use $uvim-commit to write a commit message with a bulleted body."
