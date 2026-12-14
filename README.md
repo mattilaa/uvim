@@ -251,6 +251,30 @@ run on the client. Built-in editor features use the installed server build.
 
 ## Release notes
 
+### v0.3.7 (2026-12-14)
+
+#### New and improved
+
+- Start persistent named editing sessions with `uvim --newsession` (`-ns`).
+  Each session runs in its own local or remote `uvimserver` process and
+  stays available when you detach or close the client. Reconnect with
+  `uvim --attach` or `uvim --session`.
+- List saved sessions with `--sessions` (`-s`), close one with `--close`,
+  refresh the registry with `--updatesessions`, or close all sessions
+  with `--clearsessions`. uVim removes stopped sessions from the registry.
+- Toggle named sessions in `uvim-config`. The basic and full profiles
+  enable them by default, while the size-focused profiles omit them.
+- Browse short README demos for modal editing, fuzzy file and buffer
+  finding, C++ formatting and completion, and named sessions.
+
+#### Development
+
+- Add unit and Robot Framework coverage for session startup, detaching,
+  reconnecting, and cleaning up after a client or server exits.
+- Share project skills across Codex and Claude Code and add a release
+  publisher that checks GitHub CI before tagging and publishing the
+  release with its notes and packages.
+
 ### v0.3.6 (2026-11-29)
 
 #### New and improved
