@@ -64,6 +64,18 @@ completions. Keep typing to narrow the list and press `Tab` to accept a match.
 </details>
 
 <details>
+<summary>Assembly view and instruction documentation</summary>
+
+Run `:asm . --split -O2` in a C++ file to see the source and optimized
+assembly side by side. Move to the return expression with `j`, then press
+`i` to open the built-in documentation for the corresponding instruction.
+The [assembly browser](#assembly-browser) has the full list of controls.
+
+![uVim showing C++ beside its AArch64 assembly and inspecting the add instruction](docs/demos/assembly-view.gif)
+
+</details>
+
+<details>
 <summary>Project grep</summary>
 
 Use `Ctrl-A` to search across files and move through the results.
