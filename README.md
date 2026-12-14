@@ -251,6 +251,17 @@ run on the client. Built-in editor features use the installed server build.
 
 ## Release notes
 
+### v0.3.8 (2026-12-14)
+
+#### Development
+
+- Add Claude Code release agents: a publisher that prepares, merges and
+  publishes a release after GitHub CI passes, and a read-only coordinator
+  that verifies CI on the exact `main` commit and monitors publication.
+- Add the `uvim-merge-branch` skill, which merges a pushed branch into
+  `main` only after CI passes on its exact head commit, with matching
+  Claude Code and Codex branch merger agents.
+
 ### v0.3.7 (2026-12-14)
 
 #### New and improved
