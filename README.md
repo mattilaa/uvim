@@ -92,6 +92,27 @@ to open the match.
 ![uVim fuzzy finder selecting and opening test_app.py](docs/demos/fuzzy-find.gif)
 
 <details>
+<summary>Fuzzy Find in open buffers</summary>
+
+Press `Ctrl-W` to browse open buffers, type a few letters from the filename,
+then press `Enter` to switch to the match.
+
+![Filtering open C++ buffers and switching to preview.hpp](docs/demos/fuzzy-buffers.gif)
+
+</details>
+
+#### C++ editing
+
+Run `:format` in a C++ buffer to apply the project's `.clang-format` style.
+
+![Formatting a C++ function with clang-format inside uVim](docs/demos/clang-format.gif)
+
+With clangd enabled (`uvim --clangd`), type `preview.` to show member
+completions. Keep typing to narrow the list and press `Tab` to accept a match.
+
+![Using clangd to complete a C++ member declared in a separate header](docs/demos/clangd-completion.gif)
+
+<details>
 <summary>Modal editing</summary>
 
 Open a line with `O`, type the edit, press `Esc`, and save with `:w`.
@@ -135,23 +156,6 @@ Use `:detach` to leave a session running and `uvim --attach <name>` to
 resume the unsaved draft.
 
 ![Detaching from a named session and reattaching from the shell](docs/demos/named-sessions.gif)
-
-</details>
-
-<details>
-<summary>Regenerate the demo GIFs</summary>
-
-Run this from the repository root on macOS or Linux with a full uVim build and
-`ripgrep` on your PATH. The recorder drives the editor in a temporary project.
-
-```sh
-python3 -m pip install -r scripts/requirements-readme-demo.txt
-python3 scripts/generate_readme_demo.py --binary build/uvim
-```
-
-The script writes one GIF per feature to `docs/demos/`. Use
-`--demo fuzzy-find` to regenerate just that clip, `--output-dir` to write
-elsewhere, or `--font` to provide a monospace font.
 
 </details>
 
