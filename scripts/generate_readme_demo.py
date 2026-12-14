@@ -113,6 +113,11 @@ int main()
     return 0;
 }
 """
+CPP_ASSEMBLY = """extern "C" int add_bias(int value)
+{
+    return value + 7;
+}
+"""
 CPP_DEMOS = {"clang-format", "clangd-completion", "fuzzy-buffers"}
 
 
@@ -396,6 +401,17 @@ def fuzzy_buffers(demo, terminal):
     demo.press(terminal, ENTER, "struct Preview", 2000)
 
 
+def assembly_view(demo, terminal):
+    demo.frame(terminal, 850)
+    demo.type(terminal, ":asm . --split -O2")
+    demo.frame(terminal, 650)
+    demo.press(terminal, ENTER, "Source [active]", 1400)
+    demo.press(terminal, "jj", "[source L3]", 1600)
+    demo.press(terminal, "i", "Documentation:", 3500)
+    demo.press(terminal, "i", "Source [active]", 650)
+    demo.press(terminal, "q", " NORMAL ", 850)
+
+
 EDITORS = {
     "modal-editing": modal_editing,
     "fuzzy-find": fuzzy_find,
@@ -405,6 +421,7 @@ EDITORS = {
     "clang-format": clang_format,
     "clangd-completion": clangd_completion,
     "fuzzy-buffers": fuzzy_buffers,
+    "assembly-view": assembly_view,
 }
 FEATURES = (*EDITORS, "named-sessions")
 
@@ -444,7 +461,9 @@ def named_sessions(demo, binary, editor_args, project, env):
 def record_feature(name, demo, binary, root):
     project = root / "project"
     project.mkdir()
-    if name in CPP_DEMOS:
+    if name == "assembly-view":
+        (project / "bias.cpp").write_text(CPP_ASSEMBLY, encoding="utf-8")
+    elif name in CPP_DEMOS:
         (project / "format.cpp").write_text(CPP_FORMAT, encoding="utf-8")
         (project / "preview.hpp").write_text(CPP_PREVIEW, encoding="utf-8")
         (project / "completion.cpp").write_text(CPP_MAIN, encoding="utf-8")
@@ -468,7 +487,7 @@ def record_feature(name, demo, binary, root):
         (project / "signature.bin").write_bytes(SIGNATURE)
     config = root / "demo.toml"
     config.write_text(
-        "[editor]\nautodetectlsps = false\nusesystemclipboard = false\n",
+        "[editor]\nautodetectlsps = false\nusesystemclipboard = false\nasmdocsapi = false\n",
         encoding="utf-8",
     )
     env = dict(
@@ -484,6 +503,9 @@ def record_feature(name, demo, binary, root):
     if name == "clang-format":
         args.append("format.cpp")
         initial_text = "int clamp_zoom"
+    elif name == "assembly-view":
+        args.append("bias.cpp")
+        initial_text = "int add_bias"
     elif name in CPP_DEMOS:
         if name == "clangd-completion":
             args.extend(["--clangd", "--clangd-path", shutil.which("clangd")])
