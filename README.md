@@ -84,12 +84,22 @@ Other integrations use the same approach where appropriate:
 
 ### Feature demos
 
-#### Fuzzy Find
+Open a line with `O`, type the edit, press `Esc`, and save with `:w`.
+
+![Inserting a line and saving it in uVim](docs/demos/modal-editing.gif)
+
+<details>
+<summary>More feature demos</summary>
+
+<details>
+<summary>Fuzzy Find</summary>
 
 Press `Ctrl-P`, type a few letters from the filename, then press `Enter`
 to open the match.
 
 ![uVim fuzzy finder selecting and opening test_app.py](docs/demos/fuzzy-find.gif)
+
+</details>
 
 <details>
 <summary>Fuzzy Find in open buffers</summary>
@@ -101,23 +111,22 @@ then press `Enter` to switch to the match.
 
 </details>
 
-#### C++ editing
+<details>
+<summary>C++ formatting with clang-format</summary>
 
 Run `:format` in a C++ buffer to apply the project's `.clang-format` style.
 
 ![Formatting a C++ function with clang-format inside uVim](docs/demos/clang-format.gif)
 
+</details>
+
+<details>
+<summary>C++ autocomplete with clangd</summary>
+
 With clangd enabled (`uvim --clangd`), type `preview.` to show member
 completions. Keep typing to narrow the list and press `Tab` to accept a match.
 
 ![Using clangd to complete a C++ member declared in a separate header](docs/demos/clangd-completion.gif)
-
-<details>
-<summary>Modal editing</summary>
-
-Open a line with `O`, type the edit, press `Esc`, and save with `:w`.
-
-![Inserting a line and saving it in uVim](docs/demos/modal-editing.gif)
 
 </details>
 
@@ -156,6 +165,8 @@ Use `:detach` to leave a session running and `uvim --attach <name>` to
 resume the unsaved draft.
 
 ![Detaching from a named session and reattaching from the shell](docs/demos/named-sessions.gif)
+
+</details>
 
 </details>
 
