@@ -1,0 +1,4 @@
+interface:
+  display_name: "Feature Branch"
+  short_description: "Create a feature branch before implementation"
+  default_prompt: "Use $feature-branch before implementing the new feature."
