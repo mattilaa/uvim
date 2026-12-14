@@ -15,74 +15,7 @@ editor with selected integrations, or the complete development build. Large
 features are compile-time options, so reduced builds do not merely hide unused
 menus—they leave the corresponding implementation out of the binary.
 
-## Why uVim?
-
-An editor should stay fast and responsive, with the features you need for
-your work. uVim puts that choice in your hands.
-
-uVim is built for high-performance editing with control over what you include.
-Use `uvim-config` to choose the features you need and compile out the rest.
-The same editor can scale from a development environment with language servers
-and project tools down to a small core editor for embedded devices. Fast,
-responsive editing is the priority at every size.
-
-The editor's built-in features live in a single executable rather than a
-collection of editor plugins. Language servers run as separate processes;
-integrations such as Git, ripgrep, formatters, and compilers also use external
-tools when enabled. The uVim binary itself can be very small, depending on the
-features, optimization settings, and target platform selected at build time.
-The embedded profile strips it down to the core editor.
-
-Language-server work runs asynchronously, so LSP startup, diagnostics, and
-other background processing can proceed while you keep editing, without
-blocking the editor waiting for a server response.
-
-Project search follows the same approach: fuzzy file finding and
-ripgrep-backed search use asynchronous work and caching to avoid repeatedly
-scanning the project. Cached file indexes, search data, and previews help keep
-navigation and repeated searches responsive as projects grow.
-
-Fuzzy finding is available almost everywhere: file and buffer lists, help,
-function signatures, the command palette, command history, Git logs, and
-debugger pickers. Type a few characters to narrow the choices with the same
-matching behavior across views. It can even find matches when characters are
-typed out of order: `fiel` finds `file`, while correctly ordered matches rank
-first. Regular-expression filtering with `re:pattern` is also available in
-file and buffer finders, function signatures, the command palette, command
-and history popups, help search, Git logs, and debugger process and frame
-pickers. See the
-[fuzzy filtering guide](docs/wiki/Fuzzy-Filtering.md) for details.
-
-Other integrations use the same approach where appropriate:
-
-- Git subprocess output waits run through worker tasks with progress updates.
-  Git tasks share a queue to preserve command order. Commands that need a
-  result can still wait, buffering keyboard input until they finish.
-- Assembly compilation runs as a background task, with results applied when
-  ready.
-- C++ header-symbol indexing and system-include discovery run in background
-  tasks and cache their results for subsequent lookups.
-- Project-wide line counting runs in the background and reports progress
-  through the status bar and `:tasks`.
-- Debugger communication uses nonblocking I/O, with responses processed
-  during idle updates.
-
-## Highlights
-
-- vi-style normal, insert, replace, visual, text-object, mark, and jump flows
-- syntax highlighting, tabs, buffers, file browser, and nested split panes
-- cached Ctrl-P fuzzy file finding and multithreaded Ctrl-A project grep
-- regex search in buffers and projects
-- Git status, diff, log, stage, commit, blame, stash, and related views
-- formatting and diagnostics for supported languages
-- optional LSP clients for C/C++, Robot Framework, Python, Mlang, HTML, CSS,
-  JSON, JavaScript, and TypeScript
-- project-aware `compile_commands.json` and `mlang_commands.json` discovery
-- configurable themes, terminal colors, clipboard support, assembly docs,
-  command output browsing, and auxiliary developer views
-- POSIX and native Windows terminal backends
-
-### Feature demos
+## Feature demos
 
 Open a line with `O`, type the edit, press `Esc`, and save with `:w`.
 
@@ -169,6 +102,73 @@ resume the unsaved draft.
 </details>
 
 </details>
+
+## Why uVim?
+
+An editor should stay fast and responsive, with the features you need for
+your work. uVim puts that choice in your hands.
+
+uVim is built for high-performance editing with control over what you include.
+Use `uvim-config` to choose the features you need and compile out the rest.
+The same editor can scale from a development environment with language servers
+and project tools down to a small core editor for embedded devices. Fast,
+responsive editing is the priority at every size.
+
+The editor's built-in features live in a single executable rather than a
+collection of editor plugins. Language servers run as separate processes;
+integrations such as Git, ripgrep, formatters, and compilers also use external
+tools when enabled. The uVim binary itself can be very small, depending on the
+features, optimization settings, and target platform selected at build time.
+The embedded profile strips it down to the core editor.
+
+Language-server work runs asynchronously, so LSP startup, diagnostics, and
+other background processing can proceed while you keep editing, without
+blocking the editor waiting for a server response.
+
+Project search follows the same approach: fuzzy file finding and
+ripgrep-backed search use asynchronous work and caching to avoid repeatedly
+scanning the project. Cached file indexes, search data, and previews help keep
+navigation and repeated searches responsive as projects grow.
+
+Fuzzy finding is available almost everywhere: file and buffer lists, help,
+function signatures, the command palette, command history, Git logs, and
+debugger pickers. Type a few characters to narrow the choices with the same
+matching behavior across views. It can even find matches when characters are
+typed out of order: `fiel` finds `file`, while correctly ordered matches rank
+first. Regular-expression filtering with `re:pattern` is also available in
+file and buffer finders, function signatures, the command palette, command
+and history popups, help search, Git logs, and debugger process and frame
+pickers. See the
+[fuzzy filtering guide](docs/wiki/Fuzzy-Filtering.md) for details.
+
+Other integrations use the same approach where appropriate:
+
+- Git subprocess output waits run through worker tasks with progress updates.
+  Git tasks share a queue to preserve command order. Commands that need a
+  result can still wait, buffering keyboard input until they finish.
+- Assembly compilation runs as a background task, with results applied when
+  ready.
+- C++ header-symbol indexing and system-include discovery run in background
+  tasks and cache their results for subsequent lookups.
+- Project-wide line counting runs in the background and reports progress
+  through the status bar and `:tasks`.
+- Debugger communication uses nonblocking I/O, with responses processed
+  during idle updates.
+
+## Highlights
+
+- vi-style normal, insert, replace, visual, text-object, mark, and jump flows
+- syntax highlighting, tabs, buffers, file browser, and nested split panes
+- cached Ctrl-P fuzzy file finding and multithreaded Ctrl-A project grep
+- regex search in buffers and projects
+- Git status, diff, log, stage, commit, blame, stash, and related views
+- formatting and diagnostics for supported languages
+- optional LSP clients for C/C++, Robot Framework, Python, Mlang, HTML, CSS,
+  JSON, JavaScript, and TypeScript
+- project-aware `compile_commands.json` and `mlang_commands.json` discovery
+- configurable themes, terminal colors, clipboard support, assembly docs,
+  command output browsing, and auxiliary developer views
+- POSIX and native Windows terminal backends
 
 ## Contents
 
