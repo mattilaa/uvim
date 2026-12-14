@@ -200,17 +200,15 @@ jobs:
           set -euo pipefail
           # Release notes: the "### <tag> ..." section of README.md's
           # "Release notes", with README-relative links made absolute.
-          # Without such a section GitHub generates the notes.
           awk -v tag="### $RELEASE_TAG " \
             'index($0, tag) == 1 { on = 1; next }
              on && (/^### v/ || /^## /) { exit }
              on { print }' README.md |
             sed -E "s#\]\(\#([a-z0-9-]+)\)#](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/README.md\#\1)#g" \
             > release-notes.md
-          if [ -s release-notes.md ]; then
-            notes=(--notes-file release-notes.md)
-          else
-            notes=(--generate-notes)
+          if [[ ! -s release-notes.md ]]; then
+            echo "Missing release notes for $RELEASE_TAG" >&2
+            exit 1
           fi
           if existing=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
               --json assets,isDraft); then
@@ -221,10 +219,11 @@ jobs:
               fi
             done
             if jq -e '.isDraft' <<< "$existing" >/dev/null; then
-              gh release edit "$RELEASE_TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+              gh release edit "$RELEASE_TAG" --draft=false --repo "$GITHUB_REPOSITORY" \
+                --notes-file release-notes.md
             fi
           else
             gh release create "$RELEASE_TAG" release-assets/* \
               --repo "$GITHUB_REPOSITORY" \
-              --verify-tag --title "uVim $RELEASE_TAG" "${notes[@]}"
+              --verify-tag --title "uVim $RELEASE_TAG" --notes-file release-notes.md
           fi
