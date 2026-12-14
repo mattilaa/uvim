@@ -251,6 +251,10 @@ run on the client. Built-in editor features use the installed server build.
 
 ## Release notes
 
+### v0.3.7 (unreleased)
+
+- TODO: describe what is new, improved and fixed.
+
 ### v0.3.6 (2026-11-29)
 
 #### New and improved
