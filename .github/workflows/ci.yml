@@ -267,21 +267,10 @@ jobs:
           git fetch --no-tags "$RUNNER_TEMP/ci-source/ci-source.bundle" HEAD
           git checkout --detach FETCH_HEAD
 
-      - name: Install build tools (Linux)
+      # The same static musl build as the release packages.
+      - name: Build (Linux, musl)
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes g++ ninja-build
-
-      - name: Configure (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DUVIM_BUILD_TESTS=OFF -DUVIM_ENABLE_ASM_VIEW=ON \
-            -DUVIM_ENABLE_MARKDOWN_RENDER=ON \
-            -DUVIM_ENABLE_CLANGD_LSP=ON \
-            -DUVIM_ENABLE_CSHARP_LSP=ON
+        run: ./scripts/build_linux_musl.sh --jobs 4
 
       - name: Configure (macOS arm64)
         if: runner.os == 'macOS'
@@ -304,10 +293,17 @@ jobs:
           -DUVIM_ENABLE_CSHARP_LSP=ON
 
       - name: Build (Release)
+        if: runner.os != 'Linux'
         run: cmake --build build --config Release --target uvim
 
-      - name: Package (Linux/macOS)
-        if: runner.os != 'Windows'
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          rm -rf dist && mkdir dist
+          tar -czf dist/uvim-${{ matrix.target }}.tar.gz -C build-portable uvim
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
         run: |
           mkdir -p dist
           tar -czf dist/uvim-${{ matrix.target }}.tar.gz -C build uvim

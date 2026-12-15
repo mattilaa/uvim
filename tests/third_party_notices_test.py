@@ -53,9 +53,12 @@ class ThirdPartyNoticesTest(unittest.TestCase):
             text = read(script)
             self.assertIn("THIRD_PARTY_NOTICES.md", text, script)
             self.assertIn("licenses", text, script)
-        self.assertIn(
-            "GNU LESSER GENERAL PUBLIC LICENSE", read("licenses/LGPL-2.1.txt")
-        )
+
+    def test_linux_releases_use_musl(self):
+        self.assertIn("Rich Felker", read("licenses/musl.txt"))
+        self.assertIn("--require-musl", read("scripts/build_linux_musl.sh"))
+        workflow = read(".github/workflows/package-release.yml")
+        self.assertIn("scripts/build_linux_musl.sh", workflow)
 
 
 if __name__ == "__main__":

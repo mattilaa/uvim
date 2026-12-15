@@ -9,8 +9,8 @@ built with the third-party work listed here, under these terms.
 | [{fmt}](https://github.com/fmtlib/fmt) | 12.1.0 | MIT with optional exception | Every build except minimal ones (`UVIM_MINIMAL`) |
 | [Solarized](https://github.com/altercation/solarized) palette | - | MIT | `themes/solarized-*.toml` |
 | [Unicode](https://www.unicode.org/license.txt) emoji names | - | Unicode License v3 | Emoji picker |
-| [GNU C Library](https://www.gnu.org/software/libc/) | Build system's | LGPL 2.1 or later | Static Linux builds |
-| [GCC runtime libraries](https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html) | Build system's | GPL 3 with GCC Runtime Library Exception 3.1 | Static Linux builds |
+| [musl](https://musl.libc.org) | Alpine 3.22's | MIT | Linux release builds |
+| [GCC runtime libraries](https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html) | Build system's | GPL 3 with GCC Runtime Library Exception 3.1 | Linux release builds |
 
 macOS builds use only system libraries. Windows builds contain the static
 Microsoft Visual C++ runtime, which is covered by the Visual Studio license
@@ -148,22 +148,18 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
-## GNU C Library
+## musl
 
-Static Linux builds of uVim contain parts of the GNU C Library, copyright
-Free Software Foundation, Inc. and others. It is free software under the GNU
-Lesser General Public License, version 2.1 or later. The license is in
-[licenses/LGPL-2.1.txt](licenses/LGPL-2.1.txt).
+Linux releases are static executables that contain parts of the musl C library,
+copyright 2005-2020 Rich Felker, et al. Its full copyright and license notice is
+in [licenses/musl.txt](licenses/musl.txt).
 
-The complete uVim source and build scripts for each release are available
-under the matching tag at <https://github.com/mattilaa/uvim>. Use them to
-rebuild uVim with a modified C library, or pass `--dynamic` to
-`scripts/build_portable.sh` to link the system's copy. The C library source
-is available from the Linux distribution that built the release (Ubuntu
-22.04) and from <https://www.gnu.org/software/libc/>.
+Linux releases contain no GNU C Library (glibc) code. If you build a static
+executable with a glibc toolchain and distribute it, you must also meet the terms
+of glibc's license, the LGPL.
 
 ## GCC runtime libraries
 
-Static Linux builds contain libstdc++ and libgcc, copyright Free Software
+Linux releases contain libstdc++ and libgcc, copyright Free Software
 Foundation, Inc. The GCC Runtime Library Exception allows distributing them
 as part of a compiled program under that program's own terms.

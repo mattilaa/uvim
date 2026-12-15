@@ -69,14 +69,18 @@ jobs:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - name: Install Linux build tools
+      # Static executables use musl (MIT) instead of glibc (LGPL).
+      - name: Build portable archive (Linux, musl)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes g++ libc6-dev ninja-build zip
+          ./scripts/build_linux_musl.sh \
+            --profile "$UVIM_RELEASE_PROFILE" \
+            --version "$UVIM_RELEASE_TAG" \
+            --archive-format zip \
+            --jobs 3
 
-      - name: Build portable archive
-        if: runner.os != 'Windows'
+      - name: Build portable archive (macOS)
+        if: runner.os == 'macOS'
         run: |
           ./scripts/build_portable.sh \
             --profile "$UVIM_RELEASE_PROFILE" \
