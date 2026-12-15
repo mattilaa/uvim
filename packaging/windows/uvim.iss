@@ -62,6 +62,8 @@ Source: "{#Binary}"; DestDir: "{app}"; DestName: "uvim.exe"; Flags: ignoreversio
 Source: "{#SourceDir}\themes\*"; DestDir: "{app}\themes"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#SourceDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "{#SourceDir}\packaging\windows\uvim.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\packaging\windows\uvim-launch.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\packaging\windows\uvim-launcher-settings.ps1"; DestDir: "{app}"; Flags: ignoreversion

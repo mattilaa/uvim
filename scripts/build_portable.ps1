@@ -91,6 +91,8 @@ New-Item -ItemType Directory -Force $Bundle | Out-Null
 try {
     Copy-Item $Binary (Join-Path $Bundle "uvim.exe")
     Copy-Item (Join-Path $RepoRoot "LICENSE"), (Join-Path $RepoRoot "README.md") $Bundle
+    Copy-Item (Join-Path $RepoRoot "THIRD_PARTY_NOTICES.md") $Bundle
+    Copy-Item -Recurse (Join-Path $RepoRoot "licenses") (Join-Path $Bundle "licenses")
     Copy-Item -Recurse (Join-Path $RepoRoot "themes") (Join-Path $Bundle "themes")
     @"
 uvim.exe is linked with the static MSVC runtime; it needs no Visual C++
