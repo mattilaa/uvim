@@ -17,9 +17,18 @@ menus—they leave the corresponding implementation out of the binary.
 
 ## Feature demos
 
-Open a line with `O`, type the edit, press `Esc`, and save with `:w`.
+Count a project's real lines of code straight from the welcome screen, then
+find and remove wasted memory in a C++ struct.
 
-![Inserting a line and saving it in uVim](docs/demos/modal-editing.gif)
+1. `:loctotal src` counts the lines of code in uVim's own C++ sources. Comments
+   and blank lines are left out, and `.gitignore` is respected.
+2. `Ctrl-P` opens a file by fuzzy name.
+3. `gs` on a struct shows its size, member offsets, and padding (dim red).
+   Moving one member takes `Particle` from 24 to 16 bytes. uVim measures the
+   unsaved edit with your compiler, without running the program or needing a
+   language server or plugin.
+
+![Counting uVim's lines of code from the welcome screen, then shrinking a C++ struct from 24 to 16 bytes](docs/demos/struct-layout.gif)
 
 <details>
 <summary>More feature demos</summary>
@@ -72,6 +81,48 @@ assembly side by side. Move to the return expression with `j`, then press
 The [assembly browser](#assembly-browser) has the full list of controls.
 
 ![uVim showing C++ beside its AArch64 assembly and inspecting the add instruction](docs/demos/assembly-view.gif)
+
+</details>
+
+<details>
+<summary>Git diff</summary>
+
+Run `:git diff` to review the working tree and press `n` / `N` to jump
+between hunks across files.
+
+![Reviewing two changed files and jumping between hunks](docs/demos/git-diff.gif)
+
+</details>
+
+<details>
+<summary>Git log</summary>
+
+Run `:git log` to browse commits, move with `Ctrl-J` / `Ctrl-K`, and press
+`Enter` to open a commit with its diff.
+
+![Browsing the commit log and opening a commit](docs/demos/git-log.gif)
+
+</details>
+
+<details>
+<summary>Interactive Git rebase</summary>
+
+Run `:git rebase --interactive` and choose the oldest commit to edit. `fixup!`
+commits are placed below their targets automatically. Move commits with
+`J` / `K`, set actions such as `r` (reword) or `s` (squash), and start the
+rebase with `:wq`.
+
+![Folding a fixup commit into its target with an interactive rebase](docs/demos/git-rebase.gif)
+
+</details>
+
+<details>
+<summary>Git stage and commit</summary>
+
+Press `ga` to open the stage view, `d` to preview the diff, and `Space` to
+stage a file. Write the message in `:git commit` and commit with `:wq`.
+
+![Staging a file, writing a commit message, and checking the log](docs/demos/git-commit.gif)
 
 </details>
 
