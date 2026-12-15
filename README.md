@@ -208,6 +208,7 @@ Other integrations use the same approach where appropriate:
 - [Diagnostics](#diagnostics)
 - [Search examples](#search-examples)
 - [Function and local navigation](#function-and-local-navigation)
+- [License](#license)
 
 ## Named sessions
 
@@ -1036,7 +1037,8 @@ Build a release archive for the current host:
 ```
 
 The default `full` profile is packaged as a ZIP file under `dist/` with the executable,
-themes, README, license, dependency report, and SHA-256 checksum. Linux
+themes, README, license, [third-party notices](THIRD_PARTY_NOTICES.md),
+dependency report, and SHA-256 checksum. Linux
 requests a statically linked executable by default. macOS validates that the
 binary links only to Apple system libraries. Supported macOS builds are
 `arm64` (Apple silicon); `--macos-arch arm64` selects it explicitly when
@@ -2545,3 +2547,10 @@ languages need additional adapters. On Linux, the fixtures allow attachment
 from another terminal using
 [`PR_SET_PTRACER`](https://man7.org/linux/man-pages/man2/PR_SET_PTRACER.2const.html)
 without changing the system's ptrace settings.
+
+## License
+
+uVim is available under the [MIT License](LICENSE). It includes third-party
+work such as yyjson (MIT) and {fmt} (MIT). Their licenses and the full list are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which is part of every
+release package.

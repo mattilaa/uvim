@@ -142,6 +142,10 @@ if [[ -x "$server_binary" ]] && cmp -s "$binary" "$server_binary"; then
   cp "$server_binary" "$stage_dir/cli/usr/local/bin/uvimserver"
   chmod 0755 "$stage_dir/cli/usr/local/bin/uvimserver"
 fi
+doc_dir="$stage_dir/cli/usr/local/share/doc/uvim"
+mkdir -p "$doc_dir"
+cp "$repo_root/LICENSE" "$repo_root/THIRD_PARTY_NOTICES.md" "$doc_dir/"
+cp -R "$repo_root/licenses" "$doc_dir/licenses"
 xattr -cr "$stage_dir/cli"
 COPYFILE_DISABLE=1 pkgbuild --root "$stage_dir/cli" \
   --identifier "$identifier" --version "$short_version" \
