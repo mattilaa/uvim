@@ -22,6 +22,8 @@ Options:
                           the archive name (default: version reported by uvim)
   --archive-format FORMAT zip or tar.gz (default: zip)
   --dynamic               Do not request a static Linux executable
+  --require-musl          Fail unless the Linux toolchain uses musl; releases
+                          use it through scripts/build_linux_musl.sh
   --force                 Replace an existing archive and checksum
   -h, --help              Show this help
 
@@ -46,6 +48,7 @@ jobs=""
 macos_arch="native"
 deployment_target="13.3"
 static_linux=true
+require_musl=false
 version_override=""
 archive_format="zip"
 force=false
@@ -101,6 +104,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --archive-format=*) archive_format="${1#*=}"; shift ;;
     --dynamic) static_linux=false; shift ;;
+    --require-musl) require_musl=true; shift ;;
     --force) force=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "error: unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -158,6 +162,14 @@ case "$host_os" in
   Linux) platform="linux" ;;
   *) echo "error: only macOS and Linux are supported (found $host_os)" >&2; exit 1 ;;
 esac
+
+if $require_musl; then
+  toolchain="$("${CXX:-c++}" -dumpmachine 2>/dev/null || true)"
+  [[ "$toolchain" == *-musl* ]] || {
+    echo "error: --require-musl needs a musl toolchain (found ${toolchain:-none})" >&2
+    exit 1
+  }
+fi
 
 cd "$repo_root"
 mkdir -p "$build_dir" "$output_dir"
@@ -254,7 +266,8 @@ else
   if $static_linux; then
     if [[ "$dependency_report" != *"not a dynamic executable"* &&
           "$dependency_report" != *"statically linked"* &&
-          "$dependency_report" != *"static-pie linked"* ]]; then
+          "$dependency_report" != *"static-pie linked"* &&
+          "$dependency_report" != *"Not a valid dynamic program"* ]]; then
       echo "error: Linux binary is still dynamically linked:" >&2
       printf '%s\n' "$dependency_report" >&2
       echo "Install static runtime libraries, or pass --dynamic." >&2

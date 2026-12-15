@@ -12,6 +12,7 @@ includes. Full license texts too long for it are in `licenses/`.
    `find_package`, and link option in `CMakeLists.txt`, the themes and data
    tables in `src/`, and how `.github/workflows/package-release.yml` builds each
    package. Static builds also contain the compiler and C library runtimes.
+   Linux releases use musl (MIT); a static glibc build would add the LGPL.
 2. Separate what ships in a release from tools used only to build, test, or
    document uVim. Programs that uVim only runs are not included in it.
 3. Take the license text and version from the exact source that is used, such

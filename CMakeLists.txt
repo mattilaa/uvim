@@ -597,6 +597,9 @@ if(UVIM_STATIC_LINK)
         target_link_options(uvim PRIVATE -static -static-libgcc -static-libstdc++)
     elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_link_options(uvim PRIVATE -static -static-libgcc -static-libstdc++)
+        # musl gives threads 128 KiB of stack unless the executable asks for
+        # more. Match glibc's usual 8 MiB; glibc ignores this for threads.
+        target_link_options(uvim PRIVATE -Wl,-z,stack-size=8388608)
     else()
         message(WARNING "UVIM_STATIC_LINK=ON requested, but no static link flags are known for compiler '${CMAKE_CXX_COMPILER_ID}'.")
     endif()

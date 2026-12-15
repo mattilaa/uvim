@@ -682,8 +682,8 @@ artifacts):
 
 | Target         | Asset (for `v0.3.3`)                                   |
 |----------------|--------------------------------------------------------|
-| Linux x86_64   | `uvim-v0.3.3-linux-x86_64.zip` (static executable)     |
-| Linux arm64    | `uvim-v0.3.3-linux-arm64.zip` (static executable)      |
+| Linux x86_64   | `uvim-v0.3.3-linux-x86_64.zip` (static musl executable) |
+| Linux arm64    | `uvim-v0.3.3-linux-arm64.zip` (static musl executable) |
 | macOS arm64    | `uvim-v0.3.3-macos-arm64.zip`, `uvim-v0.3.3-macos-arm64.pkg` |
 | Windows x86_64 | `uvim-v0.3.3-windows-x86_64.zip` (static MSVC runtime), `uvim-v0.3.3-windows-x86_64-setup.exe` (installer) |
 
@@ -1102,6 +1102,15 @@ default:
 
 Run the script on macOS for a macOS archive and on Linux for a Linux archive.
 Use `--dynamic` if a Linux toolchain does not provide static runtime libraries.
+
+Linux releases are built with [musl](https://musl.libc.org), so the static
+executable contains no LGPL code from glibc. With Docker installed, build the same
+package with:
+
+```sh
+./scripts/build_linux_musl.sh
+```
+
 On Windows (x64, Visual Studio with the C++ workload) use the PowerShell
 counterpart, which builds with the static MSVC runtime:
 
