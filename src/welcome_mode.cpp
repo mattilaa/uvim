@@ -308,15 +308,17 @@ void WelcomeMode::draw(Editor& editor) const
         output += " COMMAND | ";
         output += editor.theme.reset();
     }
-    else if(!editor.statusMessage.empty())
+    else if(!editor.statusMessage.empty() || !editor.locMessage.empty())
     {
-        std::string message = editor.statusMessage;
+        const bool hasStatus = !editor.statusMessage.empty();
+        std::string message =
+            hasStatus ? editor.statusMessage : editor.locMessage;
         while(!message.empty() &&
               text_utils::displayWidth(message) > editor.screenCols)
             message.resize(
                 text_utils::prevUtf8CharStart(message, (int)message.size()));
         output += Terminal::cursorPos(promptRow, 1);
-        output += editor.theme.uiWarning();
+        output += hasStatus ? editor.theme.uiWarning() : editor.theme.baseFg();
         output += message;
         output += editor.theme.reset();
     }

@@ -604,6 +604,20 @@ void append_pretty_diff_line(
 }
 } // namespace
 
+// Strip the fixup!/squash! markers, including repeated ones.
+static std::string_view autosquashTarget(std::string_view subject)
+{
+    while(true)
+    {
+        if(subject.starts_with("fixup! "))
+            subject.remove_prefix(std::string_view("fixup! ").size());
+        else if(subject.starts_with("squash! "))
+            subject.remove_prefix(std::string_view("squash! ").size());
+        else
+            return subject;
+    }
+}
+
 static GitCommitMode makeRebaseTodo(
     const GitLogMode& log,
     const std::vector<GitLogMode::Entry>& picked)
@@ -615,17 +629,54 @@ static GitCommitMode makeRebaseTodo(
     rebaseMode.rebaseBaseHash = picked.back().hash;
     rebaseMode.rebaseCommandCount = (int)picked.size();
     rebaseMode.messageLines.clear();
+
+    // This todo replaces the one Git sorts for --autosquash, so place each
+    // fixup!/squash! commit below its target here.
+    struct TodoGroup
+    {
+        const GitLogMode::Entry* target;
+        std::vector<std::string> lines;
+    };
+
+    std::vector<TodoGroup> groups;
     for(auto it = picked.rbegin(); it != picked.rend(); ++it)
     {
         const auto& entry = *it;
-        std::string verb = "pick";
-        if(entry.subject.starts_with("fixup!"))
-            verb = "fixup";
-        else if(entry.subject.starts_with("squash!"))
-            verb = "squash";
-        rebaseMode.messageLines.push_back(
-            verb + " " + entry.hash + " " + entry.subject);
+        const std::string_view target = autosquashTarget(entry.subject);
+        const auto findGroup = [&](auto matches)
+        {
+            return std::find_if(
+                groups.begin(),
+                groups.end(),
+                [&](const TodoGroup& group) { return matches(*group.target); });
+        };
+
+        auto group = groups.end();
+        if(!target.empty() && target.size() != entry.subject.size())
+        {
+            group = findGroup([&](const GitLogMode::Entry& candidate)
+                              { return candidate.subject == target; });
+            if(group == groups.end())
+                group =
+                    findGroup([&](const GitLogMode::Entry& candidate)
+                              { return candidate.hash.starts_with(target); });
+            if(group == groups.end())
+                group = findGroup(
+                    [&](const GitLogMode::Entry& candidate)
+                    { return candidate.subject.starts_with(target); });
+        }
+
+        const std::string suffix = " " + entry.hash + " " + entry.subject;
+        if(group == groups.end())
+            groups.push_back({&entry, {"pick" + suffix}});
+        else
+            group->lines.push_back(
+                (entry.subject.starts_with("fixup!") ? "fixup" : "squash") +
+                suffix);
     }
+    for(auto& group : groups)
+        for(auto& line : group.lines)
+            rebaseMode.messageLines.push_back(std::move(line));
     rebaseMode.messageCursorRow = 0;
     rebaseMode.messageCursorCol = 0;
     rebaseMode.insertMode = false;

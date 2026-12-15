@@ -238,9 +238,7 @@ std::vector<std::string> build_comment_lines(
         out.push_back("# d, drop <commit> = remove commit");
         out.push_back("#");
         out.push_back("# Reorder lines to move commits.");
-        out.push_back(
-            "# Lines starting with keyCode(command::CommandKey::KEY_HASH) will "
-            "be ignored.");
+        out.push_back("# Lines starting with # will be ignored.");
         out.push_back("# Remove a line here to drop that commit.");
         out.push_back("#");
         out.push_back("# :wq to run rebase, :q to cancel.");
@@ -250,8 +248,7 @@ std::vector<std::string> build_comment_lines(
     out.push_back(
         "# Please enter the commit message for your changes. Lines starting");
     out.push_back(
-        "# with keyCode(command::CommandKey::KEY_HASH) will be "
-        "ignored, and an empty message aborts the commit.");
+        "# with # will be ignored, and an empty message aborts the commit.");
     out.push_back("#");
     out.push_back(
         "# On branch " + (branch.empty() ? std::string("(unknown)") : branch));

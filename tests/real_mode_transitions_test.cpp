@@ -1055,6 +1055,23 @@ TEST(RealModeTransitionsTest, HexHelpIsDiscoverableAndOpensFromHexView)
 }
 #endif
 
+TEST(RealModeTransitionsTest, WelcomeScreenShowsLocResult)
+{
+    Editor editor = Editor::createForTests();
+    auto sm = makeMachine(editor, WelcomeMode{});
+    editor.screenRows = 22;
+    editor.screenCols = 86;
+    editor.statusMessage.clear();
+    editor.locMessage = "LOC total 42";
+
+    auto* welcome = sm.getState<WelcomeMode>();
+    ASSERT_NE(welcome, nullptr);
+    testing::internal::CaptureStdout();
+    welcome->draw(editor);
+    const std::string output = testing::internal::GetCapturedStdout();
+    EXPECT_TRUE(text_utils::is_found(output.find("LOC total 42")));
+}
+
 TEST(RealModeTransitionsTest, HelpModeRunsEditorCommandsAndKeepsHelpCommands)
 {
     Editor editor = Editor::createForTests();
