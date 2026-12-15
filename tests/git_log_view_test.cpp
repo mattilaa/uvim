@@ -228,6 +228,63 @@ TEST(GitLogCommandTest, InteractiveRebaseStartsAtMainCommitWithFixup)
     EXPECT_TRUE(todo->messageLines[1].starts_with("fixup "));
 }
 
+TEST(GitLogCommandTest, InteractiveRebasePlacesFixupBelowItsTarget)
+{
+    if(!hasGit())
+        GTEST_SKIP();
+    const auto repo = make_temp_dir("uvim_rebase_order_");
+    const std::string root = repo.string();
+    const std::string git = "git -C \"" + root + "\" ";
+    ASSERT_EQ(run_cmd(git + "init -q"), 0);
+    ASSERT_EQ(run_cmd(git + "config user.email test@example.com"), 0);
+    ASSERT_EQ(run_cmd(git + "config user.name Test"), 0);
+    const auto commit = [&](const std::string& file, const std::string& subject)
+    {
+        write_file(repo / file, subject + "\n");
+        return run_cmd(git + "add " + file) == 0 &&
+               run_cmd(git + "commit -qm \"" + subject + "\"") == 0;
+    };
+    ASSERT_TRUE(commit("root.txt", "root"));
+    ASSERT_TRUE(commit("first.txt", "first"));
+    ASSERT_TRUE(commit("second.txt", "second"));
+    ASSERT_TRUE(commit("first.txt", "fixup! first"));
+    ASSERT_TRUE(commit("other.txt", "fixup! missing"));
+    ASSERT_TRUE(commit("first.txt", "squash! fixup! first"));
+
+    Editor editor = Editor::createForTests();
+    editor.setProjectRoot(root);
+    auto sm = std::make_unique<
+        ModeStateMachine>(createModeContext(&editor), FileBrowserMode{root});
+    editor.setModeStateMachineForTests(std::move(sm));
+    auto* machine = editor.getModeStateMachine();
+    ASSERT_NE(machine, nullptr);
+    uvim_test::dispatch_command(*machine, "git rebase --interactive");
+    auto* log = machine->getState<GitLogMode>();
+    ASSERT_NE(log, nullptr);
+    const auto first = std::find_if(
+        log->entries.begin(),
+        log->entries.end(),
+        [](const auto& entry) { return entry.subject == "first"; });
+    ASSERT_NE(first, log->entries.end());
+    log->cursor = (int)(first - log->entries.begin());
+    machine->dispatch(keyCode(control::ControlKey::ENTER));
+
+    auto* todo = machine->getState<GitCommitMode>();
+    ASSERT_NE(todo, nullptr);
+    ASSERT_EQ(todo->messageLines.size(), 5u);
+    const auto matches =
+        [&](size_t row, std::string_view verb, std::string_view subject)
+    {
+        const std::string& line = todo->messageLines[row];
+        return line.starts_with(verb) && line.ends_with(subject);
+    };
+    EXPECT_TRUE(matches(0, "pick ", " first"));
+    EXPECT_TRUE(matches(1, "fixup ", " fixup! first"));
+    EXPECT_TRUE(matches(2, "squash ", " squash! fixup! first"));
+    EXPECT_TRUE(matches(3, "pick ", " second"));
+    EXPECT_TRUE(matches(4, "pick ", " fixup! missing"));
+}
+
 TEST(GitPushCommandTest, NewBranchRequiresConfirmationBeforePush)
 {
     if(!hasGit())

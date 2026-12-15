@@ -1568,7 +1568,7 @@ void HelpMode::loadHelpContent(const std::string& helpTopic)
             "  `:set gdcenter`               - Center view after gd",
             "  `:set nogdcenter`             - Keep view steady after gd",
             "  `:set nocommandline.messageprefix` - Hide "
-            "keyCode(command::CommandKey::KEY_COLON) prefix for messages",
+            "`:` prefix for messages",
             "",
             "STARTUP FLAGS:",
             "  `--no-git-index`      - Disable git-backed fuzzy/grep indexing",
