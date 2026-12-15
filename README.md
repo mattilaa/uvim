@@ -315,9 +315,31 @@ run on the client. Built-in editor features use the installed server build.
 
 ## Release notes
 
-### v0.3.9 (unreleased)
+### v0.3.9 (2026-12-15)
 
-- TODO: describe what is new, improved and fixed.
+#### New
+
+- Linux releases are built with musl instead of glibc. They are still single
+  static executables that run on any distribution, and no longer contain LGPL
+  code.
+- Every package includes `THIRD_PARTY_NOTICES.md` and the license texts of the
+  software that uVim contains.
+
+#### Fixed
+
+- Show the result of `:loctotal` on the welcome screen.
+- Show `#` and `:` in the commit and rebase instructions instead of internal key
+  names.
+- Place `fixup!` and `squash!` commits under the commit they belong to in the
+  interactive rebase view. They could be folded into the wrong commit.
+
+#### Development
+
+- Show code counting, struct layout and the Git views in the README demos.
+- Add the `uvim-readme-demo` and `uvim-licenses` skills.
+- Add `scripts/build_linux_musl.sh`, which builds the Linux release packages with
+  Docker.
+- Update the last GitHub action that used Node.js 20.
 
 ### v0.3.8 (2026-12-14)
 
