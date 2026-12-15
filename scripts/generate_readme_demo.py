@@ -118,7 +118,31 @@ CPP_ASSEMBLY = """extern "C" int add_bias(int value)
     return value + 7;
 }
 """
+CPP_LAYOUT = """#include <cstdint>
+
+// Millions of these live in one flat array.
+struct Particle
+{
+    bool active;
+    double mass;
+    bool visible;
+};
+"""
+ZOOM = """int clamp_zoom(int value)
+{
+    return value;
+}
+"""
+ZOOM_CLAMPED = ZOOM.replace("return value;", "return value > 400 ? 400 : value;")
+ZOOM_FIXED = ZOOM_CLAMPED.replace("value > 400 ? 400", "value > 500 ? 500")
+RESET = """int reset_zoom()
+{
+    return 100;
+}
+"""
+GIT_MESSAGE = "Use the default zoom"
 CPP_DEMOS = {"clang-format", "clangd-completion", "fuzzy-buffers"}
+GIT_DEMOS = {"git-diff", "git-log", "git-rebase", "git-commit"}
 
 
 class Terminal:
@@ -308,17 +332,101 @@ class Recording:
             temporary.replace(output)
 
 
-def modal_editing(demo, terminal):
-    demo.frame(terminal, 850)
-    demo.press(terminal, "ggO", " INSERT ", 250)
-    demo.type(terminal, DRAFT)
-    demo.frame(terminal, 560)
-    demo.press(terminal, ESCAPE, " NORMAL ", 850)
-    demo.type(terminal, ":w")
-    demo.frame(terminal, 380)
-    terminal.send(ENTER)
+def struct_layout(demo, terminal):
+    demo.frame(terminal, 1500)
+    demo.type(terminal, ":loctotal src")
+    demo.frame(terminal, 500)
+    demo.press(terminal, ENTER, "LOC total", 2600)
+    demo.press(terminal, "\x10", "Find File:", 450)
+    demo.type(terminal, "particle")
+    terminal.expect("particle.cpp")
+    demo.frame(terminal, 700)
+    demo.press(terminal, ENTER, "struct Particle", 1100)
+    terminal.expect("C++ header symbols: ready")
+    terminal.send("4G$")
     terminal.settle()
-    demo.frame(terminal, 1650)
+    demo.frame(terminal, 500)
+    demo.press(terminal, "gs", "sizeof(Particle) = 24 bytes", 3000)
+    demo.press(terminal, "q", "struct Particle", 500)
+    # Move the second flag next to the first one.
+    for keys in ("8G", "dd", "kk", "p"):
+        terminal.send(keys)
+        terminal.settle()
+        demo.frame(terminal, 450)
+    demo.frame(terminal, 700)
+    terminal.send("4G$")
+    terminal.settle()
+    demo.press(terminal, "gs", "sizeof(Particle) = 16 bytes", 3400)
+    demo.press(terminal, "q", "struct Particle", 600)
+
+
+def git_diff(demo, terminal):
+    demo.frame(terminal, 700)
+    demo.type(terminal, ":git diff")
+    demo.frame(terminal, 450)
+    demo.press(terminal, ENTER, "GITSHOW | DIFF", 1800)
+    demo.press(terminal, "n", "hunk 1/2", 1300)
+    demo.press(terminal, "n", "hunk 2/2", 2000)
+    demo.press(terminal, "q", " NORMAL ", 500)
+
+
+def git_log(demo, terminal):
+    demo.frame(terminal, 700)
+    demo.type(terminal, ":git log")
+    demo.frame(terminal, 450)
+    demo.press(terminal, ENTER, "GITLOG", 1500)
+    demo.press(terminal, "\x0a", "2/4", 450)
+    demo.press(terminal, "\x0a", "3/4", 700)
+    demo.press(terminal, ENTER, "GITSHOW", 1500)
+    for _ in range(6):
+        terminal.send("j")
+        terminal.settle()
+        demo.frame(terminal, 130)
+    demo.frame(terminal, 2000)
+    demo.press(terminal, "q", "GITLOG", 900)
+    demo.press(terminal, "q", " NORMAL ", 400)
+
+
+def git_rebase(demo, terminal):
+    demo.frame(terminal, 700)
+    demo.type(terminal, ":git rebase --")
+    terminal.expect("Choose the oldest commit")
+    demo.frame(terminal, 1300)
+    demo.type(terminal, "interactive")
+    demo.frame(terminal, 450)
+    demo.press(terminal, ENTER, "SELECT BASE", 1700)
+    demo.press(terminal, ENTER, "GIT REBASE TODO", 1600)
+    # The fixup is already listed below the commit that it corrects.
+    terminal.send("j")
+    terminal.settle()
+    demo.frame(terminal, 2000)
+    demo.type(terminal, ":wq")
+    demo.frame(terminal, 450)
+    demo.press(terminal, ENTER, "1/3", 2600)
+    terminal.send("q")
+    terminal.settle()
+
+
+def git_commit(demo, terminal):
+    demo.frame(terminal, 700)
+    demo.press(terminal, "ga", "Changes not staged for commit", 1500)
+    demo.press(terminal, "d", "default_zoom", 1900)
+    demo.press(terminal, " ", "Changes to be committed", 1300)
+    demo.press(terminal, "q", " NORMAL ", 400)
+    demo.type(terminal, ":git commit")
+    demo.frame(terminal, 400)
+    demo.press(terminal, ENTER, "GIT COMMIT", 1000)
+    demo.press(terminal, "i", "INSERT", 200)
+    demo.type(terminal, GIT_MESSAGE)
+    demo.press(terminal, ESCAPE, "[NORMAL]", 500)
+    demo.type(terminal, ":wq")
+    demo.frame(terminal, 450)
+    demo.press(terminal, ENTER, "nothing to commit", 1200)
+    demo.press(terminal, "q", " NORMAL ", 300)
+    demo.type(terminal, ":git log")
+    demo.frame(terminal, 350)
+    demo.press(terminal, ENTER, GIT_MESSAGE, 2400)
+    demo.press(terminal, "q", " NORMAL ", 400)
 
 
 def fuzzy_find(demo, terminal):
@@ -413,7 +521,7 @@ def assembly_view(demo, terminal):
 
 
 EDITORS = {
-    "modal-editing": modal_editing,
+    "struct-layout": struct_layout,
     "fuzzy-find": fuzzy_find,
     "project-grep": project_grep,
     "command-palette": command_palette,
@@ -422,6 +530,10 @@ EDITORS = {
     "clangd-completion": clangd_completion,
     "fuzzy-buffers": fuzzy_buffers,
     "assembly-view": assembly_view,
+    "git-diff": git_diff,
+    "git-log": git_log,
+    "git-rebase": git_rebase,
+    "git-commit": git_commit,
 }
 FEATURES = (*EDITORS, "named-sessions")
 
@@ -458,10 +570,81 @@ def named_sessions(demo, binary, editor_args, project, env):
         terminal.expect_exit()
 
 
+def create_git_project(name, project, env):
+    """Build a throwaway repository with invented commits."""
+
+    def git(*args):
+        subprocess.run(
+            ["git", *args], cwd=project, env=env, check=True, capture_output=True
+        )
+
+    def commit(message, file, text):
+        (project / file).write_text(text, encoding="utf-8")
+        git("add", file)
+        git("commit", "-m", message)
+
+    git("init", "--initial-branch=main")
+    commit("Add preview zoom", "zoom.cpp", ZOOM)
+    commit("Clamp the zoom level", "zoom.cpp", ZOOM_CLAMPED)
+    commit("Add zoom reset", "reset.cpp", RESET)
+    if name == "git-rebase":
+        commit("fixup! Clamp the zoom level", "zoom.cpp", ZOOM_FIXED)
+    else:
+        commit("Document zoom", "README.md", "# Zoom\n")
+    if name in ("git-diff", "git-commit"):
+        (project / "reset.cpp").write_text(
+            RESET.replace("100", "default_zoom"), encoding="utf-8"
+        )
+    if name == "git-diff":
+        (project / "zoom.cpp").write_text(ZOOM_FIXED, encoding="utf-8")
+
+
+def check_git_project(name, project, env):
+    """Confirm that the recorded Git operation changed the demo repository."""
+    subjects = subprocess.check_output(
+        ["git", "log", "--format=%s"], cwd=project, env=env, text=True
+    ).splitlines()
+    if name == "git-commit" and subjects[0] != GIT_MESSAGE:
+        raise RuntimeError(f"The demo commit is missing: {subjects}")
+    if name == "git-rebase":
+        text = subprocess.check_output(
+            ["git", "show", "HEAD~1:zoom.cpp"], cwd=project, env=env, text=True
+        )
+        if len(subjects) != 3 or text != ZOOM_FIXED:
+            raise RuntimeError(f"The demo rebase did not apply the fixup: {subjects}")
+
+
 def record_feature(name, demo, binary, root):
     project = root / "project"
     project.mkdir()
-    if name == "assembly-view":
+    env = dict(
+        os.environ,
+        HOME=str(root),
+        XDG_STATE_HOME=str(root / "state"),
+        XDG_CONFIG_HOME=str(root / "config"),
+        TERM="xterm-256color",
+        GIT_CONFIG_GLOBAL=str(root / "gitconfig"),
+        GIT_CONFIG_NOSYSTEM="1",
+    )
+    env.pop("UVIM_KEYLOG", None)
+    env.pop("TMUX", None)
+    # Keep Git inside the demo project even when run from a Git hook.
+    for variable in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        env.pop(variable, None)
+    (root / "gitconfig").write_text(
+        "[user]\nname = Demo User\nemail = demo@example.com\n", encoding="utf-8"
+    )
+    if name == "struct-layout":
+        # Count only uVim's own C++ sources.
+        for source in (ROOT / "src").rglob("*"):
+            if source.suffix in {".cpp", ".h"}:
+                target = project / source.relative_to(ROOT)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
+        (project / "particle.cpp").write_text(CPP_LAYOUT, encoding="utf-8")
+    elif name in GIT_DEMOS:
+        create_git_project(name, project, env)
+    elif name == "assembly-view":
         (project / "bias.cpp").write_text(CPP_ASSEMBLY, encoding="utf-8")
     elif name in CPP_DEMOS:
         (project / "format.cpp").write_text(CPP_FORMAT, encoding="utf-8")
@@ -490,17 +673,13 @@ def record_feature(name, demo, binary, root):
         "[editor]\nautodetectlsps = false\nusesystemclipboard = false\nasmdocsapi = false\n",
         encoding="utf-8",
     )
-    env = dict(
-        os.environ,
-        HOME=str(root),
-        XDG_STATE_HOME=str(root / "state"),
-        XDG_CONFIG_HOME=str(root / "config"),
-        TERM="xterm-256color",
-    )
-    env.pop("UVIM_KEYLOG", None)
-    env.pop("TMUX", None)
     args = ["--no-git-index", "--config", str(config)]
-    if name == "clang-format":
+    if name in {"struct-layout", "git-rebase"}:
+        initial_text = "Getting started:"
+    elif name in GIT_DEMOS:
+        args.append("zoom.cpp")
+        initial_text = "int clamp_zoom"
+    elif name == "clang-format":
         args.append("format.cpp")
         initial_text = "int clamp_zoom"
     elif name == "assembly-view":
@@ -531,18 +710,13 @@ def record_feature(name, demo, binary, root):
         with Terminal(binary, args, project, env) as terminal:
             terminal.expect(initial_text)
             EDITORS[name](demo, terminal)
-            if name == "modal-editing":
-                if (
-                    not (project / "app.py")
-                    .read_text(encoding="utf-8")
-                    .startswith(DRAFT)
-                ):
-                    raise RuntimeError("Modal editing demo did not save its edit")
             if name == "project-grep":
                 terminal.send(ESCAPE)
                 terminal.expect(" NORMAL ")
             terminal.send(":qa!" + ENTER)
             terminal.expect_exit()
+        if name in GIT_DEMOS:
+            check_git_project(name, project, env)
 
 
 def main():
@@ -585,7 +759,10 @@ def main():
                 raise RuntimeError("The completion demo requires clangd on PATH")
         for name in names:
             demo = Recording(args.font)
-            with tempfile.TemporaryDirectory(prefix="uvim-demo-") as directory:
+            # A short path keeps the Git view headers within the recorded width.
+            with tempfile.TemporaryDirectory(
+                prefix="uvim-demo-", dir="/tmp"
+            ) as directory:
                 record_feature(name, demo, binary, Path(directory))
             output = output_dir / f"{name}.gif"
             demo.save(output)
