@@ -33,6 +33,7 @@ __pycache__
 !.github/workflows/
 .github/workflows/*
 !.github/workflows/package-release.yml
+!.github/workflows/publish-npm.yml
 !.github/workflows/release-coordinator.yml
 !.github/agents/
 !.github/copilot-instructions.md
