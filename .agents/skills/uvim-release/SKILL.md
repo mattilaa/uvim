@@ -1,6 +1,6 @@
 ---
 name: uvim-release
-description: Prepare and publish a uVim GitHub release from a release branch after GitHub CI passes. Use when asked to prepare, publish, or resume a uVim release.
+description: Prepare and publish a uVim GitHub release, and its npm package, from a release branch after GitHub CI passes. Use when asked to prepare, publish, or resume a uVim release.
 ---
 
 # Release uVim on GitHub
@@ -49,5 +49,13 @@ the merge, publish dispatch, and verification within the session's permissions.
    and stop. Wait for the publish run to finish. Use
    `gh release view vX.Y.Z --json body,isDraft,assets,url` to verify that the
    release is published, its description contains the version's README notes,
-   and its assets and checksum files are present. Report the version, tagged
-   SHA, CI run, and release URL.
+   and its assets and checksum files are present.
+6. The coordinator then starts `publish-npm.yml` for the same tag, with the
+   registry from the repository variable `NPM_REGISTRY` (a dry run when unset).
+   Find that run with
+   `gh run list --workflow publish-npm.yml --event workflow_dispatch --limit 1`,
+   watch it by ID, and verify it with the
+   [npm skill](../uvim-publish-npm/SKILL.md). An npm failure does not undo the
+   GitHub Release; fix and rerun only the npm workflow. Report the version,
+   tagged SHA, CI run, release URL, and npm run with the registries published
+   to, or that it was a dry run.

@@ -14,7 +14,21 @@ npm versions are permanent: a published version cannot be replaced. Publish
 only when the maintainer asks for it, and to the registry they name. If they
 name none, ask whether they want `github`, `npmjs`, or `both`.
 
-## Publish a release
+## Automatic publishing
+
+After a GitHub Release, `release-coordinator.yml` dispatches this workflow with
+the repository variable `NPM_REGISTRY` as the registry: `github`, `npmjs`, or
+`both`. While the variable is unset, every release only does a dry run. Set it
+when the maintainer has chosen a registry; include `npmjs` only after the
+first-publish steps below are complete:
+
+```sh
+gh variable set NPM_REGISTRY --body github
+```
+
+## Publish a release by hand
+
+Use this for the first publish, or when the automatic run failed.
 
 1. Run `gh release view --json tagName,isDraft,url` and confirm the latest
    release is the intended one. If the version is not released yet, use the
