@@ -207,7 +207,9 @@ needs **More info › Run anyway**.
 
 After publishing the GitHub Release, the coordinator starts the
 [Publish npm package](.github/workflows/publish-npm.yml) workflow, which
-repackages the binaries as `@mattilaa/uvim`. The repository variable
+repackages the binaries as `@mla78/uvim` (npmjs.com) or `@mattilaa/uvim` (GitHub
+Packages) and one package per platform, so npm downloads only the matching
+binary. The repository variable
 `NPM_REGISTRY` selects `github`, `npmjs`, or `both`; when it is unset, the run
 only builds and tests the package. First-time setup and recovery are in the
 [`uvim-publish-npm` skill](.agents/skills/uvim-publish-npm/SKILL.md).

@@ -4,15 +4,10 @@
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 
-const targets = {
-  "darwin-arm64": "macos-arm64/uvim",
-  "linux-arm64": "linux-arm64/uvim",
-  "linux-x64": "linux-x86_64/uvim",
-  "win32-x64": "windows-x86_64/uvim.exe",
-};
+const supported = ["darwin-arm64", "linux-arm64", "linux-x64", "win32-x64"];
 
-const target = targets[`${process.platform}-${process.arch}`];
-if (!target) {
+const target = `${process.platform}-${process.arch}`;
+if (!supported.includes(target)) {
   console.error(
     `uvim: no binary for ${process.platform} ${process.arch}. ` +
       "Supported: macOS arm64, Linux arm64 and x64, Windows x64."
@@ -20,7 +15,24 @@ if (!target) {
   process.exit(1);
 }
 
-const binary = path.join(__dirname, "..", "vendor", target);
+// Each binary is in its own optional dependency, so npm installs only the one
+// for this system.
+const platformPackage = `${require("../package.json").name}-${target}`;
+let directory;
+try {
+  directory = path.dirname(require.resolve(`${platformPackage}/package.json`));
+} catch {
+  console.error(
+    `uvim: ${platformPackage} is not installed. ` +
+      "Reinstall uVim without omitting optional dependencies."
+  );
+  process.exit(1);
+}
+
+const binary = path.join(
+  directory,
+  process.platform === "win32" ? "uvim.exe" : "uvim"
+);
 const args = process.argv.slice(2);
 
 // Replace Node with the editor where possible, so uVim owns the terminal and

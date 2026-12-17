@@ -12,7 +12,12 @@ import zipfile
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "npm_package.py"
 TAG = "v1.2.3"
-TARGETS = ("linux-arm64", "linux-x86_64", "macos-arm64", "windows-x86_64")
+TARGETS = {
+    "linux-arm64": ("linux", "arm64"),
+    "linux-x86_64": ("linux", "x64"),
+    "macos-arm64": ("darwin", "arm64"),
+    "windows-x86_64": ("win32", "x64"),
+}
 
 
 class NpmPackageTest(unittest.TestCase):
@@ -39,25 +44,44 @@ class NpmPackageTest(unittest.TestCase):
         Path(f"{path}.sha256").write_text(f"{digest}  {path.name}\n")
         return path
 
-    def run_script(self, tag=TAG):
+    def run_script(self, tag=TAG, *options):
         return subprocess.run(
             [sys.executable, "-B", str(SCRIPT), "--tag", tag,
-             "--assets", str(self.assets), "--output", str(self.output)],
+             "--assets", str(self.assets), "--output", str(self.output), *options],
             capture_output=True, text=True)
 
     def test_assembles_every_target(self):
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
-        package = json.loads((self.output / "package.json").read_text())
+        main = self.output / "uvim"
+        package = json.loads((main / "package.json").read_text())
         self.assertEqual(package["version"], "1.2.3")
-        self.assertTrue((self.output / "LICENSE").is_file())
-        for target in TARGETS:
-            directory = self.output / "vendor" / target
+        self.assertTrue((main / "LICENSE").is_file())
+        self.assertEqual(
+            package["optionalDependencies"],
+            {f"@mla78/uvim-{system}-{cpu}": "1.2.3"
+             for system, cpu in TARGETS.values()})
+        for system, cpu in TARGETS.values():
+            directory = self.output / f"uvim-{system}-{cpu}"
+            binary = json.loads((directory / "package.json").read_text())
+            self.assertEqual(binary["name"], f"@mla78/uvim-{system}-{cpu}")
+            self.assertEqual(binary["version"], "1.2.3")
+            self.assertEqual((binary["os"], binary["cpu"]), ([system], [cpu]))
+            self.assertEqual(binary["repository"], package["repository"])
             self.assertTrue((directory / "THIRD_PARTY_NOTICES.md").is_file())
             self.assertTrue((directory / "licenses" / "musl.txt").is_file())
-            self.assertFalse((directory / "README.md").exists())
-        self.assertTrue(
-            os.access(self.output / "vendor/linux-x86_64/uvim", os.X_OK))
+        self.assertTrue(os.access(self.output / "uvim-linux-x64/uvim", os.X_OK))
+
+    def test_renames_packages_for_another_scope(self):
+        result = self.run_script(TAG, "--scope", "@example")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = json.loads((self.output / "uvim/package.json").read_text())
+        self.assertEqual(package["name"], "@example/uvim")
+        self.assertEqual(
+            set(package["optionalDependencies"]),
+            {f"@example/uvim-{system}-{cpu}" for system, cpu in TARGETS.values()})
+        self.assertIn("npm install -g @example/uvim",
+                      (self.output / "uvim/README.md").read_text())
 
     def test_rejects_changed_archive(self):
         with (self.assets / f"uvim-{TAG}-macos-arm64.zip").open("ab") as archive:
@@ -81,7 +105,12 @@ class NpmPackageTest(unittest.TestCase):
                      "no macOS x64 binary")
     def test_launcher_forwards_arguments_and_status(self):
         self.assertEqual(self.run_script().returncode, 0)
-        launcher = str(self.output / "bin" / "uvim.js")
+        # Install the packages the way npm lays them out.
+        scope = self.output / "node_modules" / "@mla78"
+        scope.mkdir(parents=True)
+        for package in self.output.glob("uvim*"):
+            package.rename(scope / package.name)
+        launcher = str(scope / "uvim" / "bin" / "uvim.js")
         # The second run hides execve to cover the child-process fallback.
         disable = self.output / "disable.js"
         disable.write_text("process.execve = undefined;\n")
@@ -90,6 +119,12 @@ class NpmPackageTest(unittest.TestCase):
                                     capture_output=True, text=True)
             self.assertEqual(result.stdout, "a b c\n", result.stderr)
             self.assertEqual(result.returncode, 7)
+
+        for package in scope.glob("uvim-*"):
+            shutil.rmtree(package)
+        result = subprocess.run(["node", launcher], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is not installed", result.stderr)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 {
-  "name": "@mattilaa/uvim",
+  "name": "@mla78/uvim",
   "version": "0.0.0",
   "description": "Configurable, terminal-native modal code editor",
   "keywords": ["editor", "terminal", "tui", "vi", "vim", "lsp"],
@@ -13,7 +13,7 @@
   "bin": {
     "uvim": "bin/uvim.js"
   },
-  "files": ["bin", "vendor", "THIRD_PARTY_NOTICES.md"],
+  "files": ["bin", "THIRD_PARTY_NOTICES.md"],
   "os": ["darwin", "linux", "win32"],
   "cpu": ["arm64", "x64"],
   "engines": {
