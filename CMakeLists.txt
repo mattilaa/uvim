@@ -1343,6 +1343,11 @@ if(UVIM_BUILD_TESTS)
                     "-DUVIM_PYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
                     "-DUVIM_PYTHON_TEST=${CMAKE_SOURCE_DIR}/tests/release_gate_test.py"
                     -P ${CMAKE_SOURCE_DIR}/tests/run_python_test.cmake)
+            add_test(NAME npm_package
+                COMMAND ${CMAKE_COMMAND}
+                    "-DUVIM_PYTHON_EXECUTABLE=${Python3_EXECUTABLE}"
+                    "-DUVIM_PYTHON_TEST=${CMAKE_SOURCE_DIR}/tests/npm_package_test.py"
+                    -P ${CMAKE_SOURCE_DIR}/tests/run_python_test.cmake)
         endif()
         add_test(NAME third_party_notices
             COMMAND ${CMAKE_COMMAND}

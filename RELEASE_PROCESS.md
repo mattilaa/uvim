@@ -203,6 +203,19 @@ The macOS `.pkg` and the Windows installer are unsigned: macOS asks for
 approval in **System Settings › Privacy & Security**, Windows SmartScreen
 needs **More info › Run anyway**.
 
+## npm package
+
+After the GitHub Release is published, the
+[Publish npm package](.github/workflows/publish-npm.yml) workflow can repackage
+its binaries as `@mattilaa/uvim` for GitHub Packages, npmjs.com, or both. It
+runs only when dispatched. First-time setup and recovery are in the
+[`uvim-publish-npm` skill](.agents/skills/uvim-publish-npm/SKILL.md).
+
+```sh
+gh workflow run publish-npm.yml --ref main \
+  -f release_tag=vX.Y.Z -f registry=none      # or github, npmjs, both
+```
+
 ## Without the script
 
 From a clean checkout of the verified commit on `main`, dispatch the same
