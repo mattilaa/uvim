@@ -80,3 +80,24 @@ jobs:
     with:
       release_tag: ${{ needs.verify.outputs.tag }}
       create_tag: true
+
+  # Dispatched as its own run: an npm failure leaves the GitHub Release intact,
+  # and the npm trusted publisher refers to publish-npm.yml.
+  npm:
+    name: Start npm publishing
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch publish-npm.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.verify.outputs.tag }}
+          # Repository variable: github, npmjs, or both. Unset is a dry run.
+          NPM_REGISTRY: ${{ vars.NPM_REGISTRY || 'none' }}
+        run: |
+          gh workflow run publish-npm.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f release_tag="$RELEASE_TAG" -f registry="$NPM_REGISTRY"
+          echo "Started publish-npm.yml for $RELEASE_TAG with registry $NPM_REGISTRY." \
+            >> "$GITHUB_STEP_SUMMARY"

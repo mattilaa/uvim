@@ -205,11 +205,14 @@ needs **More info › Run anyway**.
 
 ## npm package
 
-After the GitHub Release is published, the
-[Publish npm package](.github/workflows/publish-npm.yml) workflow can repackage
-its binaries as `@mattilaa/uvim` for GitHub Packages, npmjs.com, or both. It
-runs only when dispatched. First-time setup and recovery are in the
+After publishing the GitHub Release, the coordinator starts the
+[Publish npm package](.github/workflows/publish-npm.yml) workflow, which
+repackages the binaries as `@mattilaa/uvim`. The repository variable
+`NPM_REGISTRY` selects `github`, `npmjs`, or `both`; when it is unset, the run
+only builds and tests the package. First-time setup and recovery are in the
 [`uvim-publish-npm` skill](.agents/skills/uvim-publish-npm/SKILL.md).
+
+To start it by hand:
 
 ```sh
 gh workflow run publish-npm.yml --ref main \
